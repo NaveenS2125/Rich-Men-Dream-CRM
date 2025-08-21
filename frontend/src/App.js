@@ -564,7 +564,7 @@ const Dashboard = () => {
         <Card className="chart-card property-types">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <PieChart className="w-5 h-5" />
+              <Activity className="w-5 h-5" />
               Property Types
             </CardTitle>
           </CardHeader>
