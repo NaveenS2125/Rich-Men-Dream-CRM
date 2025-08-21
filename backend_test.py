@@ -353,6 +353,107 @@ class RichMenDreamCRMTester:
         # Test dashboard stats after adding leads
         self.test_dashboard_stats()
         
+        print("\n🏢 Testing Property Management APIs...")
+        
+        # Test getting properties (should be empty initially)
+        self.test_get_properties()
+        
+        # Test creating properties with comprehensive data
+        test_properties = [
+            {
+                "title": "Luxury Manhattan Penthouse",
+                "description": "Stunning penthouse with city views and modern amenities",
+                "property_type": "apartment",
+                "price": 2500000,
+                "address": "432 Park Avenue",
+                "city": "New York",
+                "state": "NY",
+                "zip_code": "10022",
+                "bedrooms": 3,
+                "bathrooms": 2.5,
+                "square_feet": 2800,
+                "features": ["Swimming Pool", "Gym", "Air Conditioning", "Updated Kitchen"]
+            },
+            {
+                "title": "Brooklyn Family Home",
+                "description": "Spacious family home in quiet Brooklyn neighborhood",
+                "property_type": "house",
+                "price": 850000,
+                "address": "123 Oak Street",
+                "city": "Brooklyn",
+                "state": "NY",
+                "zip_code": "11201",
+                "bedrooms": 4,
+                "bathrooms": 3.0,
+                "square_feet": 2200,
+                "features": ["Garden", "Garage", "Updated Kitchen"]
+            },
+            {
+                "title": "Queens Modern Condo",
+                "description": "Modern condo with great amenities",
+                "property_type": "condo",
+                "price": 650000,
+                "address": "456 Main Street",
+                "city": "Queens",
+                "state": "NY",
+                "zip_code": "11375",
+                "bedrooms": 2,
+                "bathrooms": 2.0,
+                "square_feet": 1200,
+                "features": ["Balcony", "Gym", "Security System"]
+            }
+        ]
+        
+        created_property_id = None
+        for property_data in test_properties:
+            success, created_property = self.test_create_property(property_data)
+            if success and created_property and not created_property_id:
+                created_property_id = created_property['id']
+        
+        # Test getting properties after creation
+        self.test_get_properties()
+        
+        # Test getting specific property
+        if created_property_id:
+            self.test_get_property_by_id(created_property_id)
+            
+            # Test updating property
+            self.test_update_property(created_property_id, {
+                "price": 2600000,
+                "status": "under_contract",
+                "features": ["Swimming Pool", "Gym", "Air Conditioning", "Updated Kitchen", "Concierge"]
+            })
+            
+            # Test property-lead matching
+            self.test_property_lead_matching(created_property_id)
+        
+        # Test property filtering
+        self.test_property_filters()
+        
+        # Test dashboard stats after adding properties
+        self.test_dashboard_stats()
+        
+        print("\n🔄 Testing Integration Features...")
+        
+        # Test lead-property matching (reverse matching)
+        if created_lead_id:
+            success, response = self.make_request('GET', f'properties/match/{created_lead_id}')
+            if success and response:
+                try:
+                    matched_properties = response.json()
+                    self.log_test("Lead-Property Matching", True, f"- Found {len(matched_properties)} matching properties")
+                except:
+                    self.log_test("Lead-Property Matching", False, "- Invalid JSON response")
+            else:
+                self.log_test("Lead-Property Matching", False, f"- Status: {response.status_code if response else 'No response'}")
+        
+        # Test cleanup - delete one property to test delete functionality
+        if self.created_properties:
+            self.test_delete_property(self.created_properties[-1])
+        
+        # Final dashboard stats
+        self.test_dashboard_stats()
+        
         # Print final results
         print("\n" + "=" * 60)
         print(f"📊 Test Results: {self.tests_passed}/{self.tests_run} tests passed")
