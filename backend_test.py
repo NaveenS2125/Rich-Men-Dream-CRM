@@ -461,6 +461,341 @@ class RichMenDreamCRMTester:
             self.log_test("Agent Login", False, f"- Status: {response.status_code if response else 'No response'}")
             return None
 
+    # Communication Features Tests
+    def test_send_email(self, email_data):
+        """Test sending an email"""
+        success, response = self.make_request('POST', 'emails', email_data, 200)
+        
+        if success and response:
+            try:
+                created_email = response.json()
+                if 'id' in created_email:
+                    return self.log_test(
+                        f"Send Email (to: {', '.join(email_data['recipient_emails'])})", 
+                        True, 
+                        f"- ID: {created_email['id']}, Thread: {created_email.get('thread_id', 'N/A')}"
+                    ), created_email
+                else:
+                    return self.log_test("Send Email", False, "- No ID in response"), None
+            except:
+                return self.log_test("Send Email", False, "- Invalid JSON response"), None
+        else:
+            return self.log_test("Send Email", False, f"- Status: {response.status_code if response else 'No response'}"), None
+
+    def test_get_emails(self, email_type=None, lead_id=None):
+        """Test getting emails with optional filtering"""
+        endpoint = 'emails'
+        params = []
+        if email_type:
+            params.append(f'email_type={email_type}')
+        if lead_id:
+            params.append(f'lead_id={lead_id}')
+        
+        if params:
+            endpoint += '?' + '&'.join(params)
+        
+        success, response = self.make_request('GET', endpoint)
+        
+        if success and response:
+            try:
+                emails = response.json()
+                filter_desc = f" (type: {email_type})" if email_type else ""
+                filter_desc += f" (lead: {lead_id})" if lead_id else ""
+                return self.log_test(f"Get Emails{filter_desc}", True, f"- Found {len(emails)} emails")
+            except:
+                return self.log_test("Get Emails", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Emails", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_get_email_threads(self):
+        """Test getting email threads"""
+        success, response = self.make_request('GET', 'emails/threads')
+        
+        if success and response:
+            try:
+                threads = response.json()
+                return self.log_test("Get Email Threads", True, f"- Found {len(threads)} threads")
+            except:
+                return self.log_test("Get Email Threads", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Email Threads", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_mark_email_read(self, email_id):
+        """Test marking email as read"""
+        success, response = self.make_request('PUT', f'emails/{email_id}/read')
+        
+        if success and response:
+            try:
+                result = response.json()
+                return self.log_test("Mark Email Read", True, f"- {result.get('message', 'Success')}")
+            except:
+                return self.log_test("Mark Email Read", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Mark Email Read", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_create_call_log(self, call_data):
+        """Test creating a call log entry"""
+        success, response = self.make_request('POST', 'calls', call_data, 200)
+        
+        if success and response:
+            try:
+                created_call = response.json()
+                if 'id' in created_call:
+                    return self.log_test(
+                        f"Create Call Log ({call_data['call_type']} - {call_data['contact_phone']})", 
+                        True, 
+                        f"- ID: {created_call['id']}, Outcome: {created_call.get('outcome', 'N/A')}"
+                    ), created_call
+                else:
+                    return self.log_test("Create Call Log", False, "- No ID in response"), None
+            except:
+                return self.log_test("Create Call Log", False, "- Invalid JSON response"), None
+        else:
+            return self.log_test("Create Call Log", False, f"- Status: {response.status_code if response else 'No response'}"), None
+
+    def test_get_call_logs(self, call_type=None, lead_id=None):
+        """Test getting call logs with optional filtering"""
+        endpoint = 'calls'
+        params = []
+        if call_type:
+            params.append(f'call_type={call_type}')
+        if lead_id:
+            params.append(f'lead_id={lead_id}')
+        
+        if params:
+            endpoint += '?' + '&'.join(params)
+        
+        success, response = self.make_request('GET', endpoint)
+        
+        if success and response:
+            try:
+                calls = response.json()
+                filter_desc = f" (type: {call_type})" if call_type else ""
+                filter_desc += f" (lead: {lead_id})" if lead_id else ""
+                return self.log_test(f"Get Call Logs{filter_desc}", True, f"- Found {len(calls)} calls")
+            except:
+                return self.log_test("Get Call Logs", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Call Logs", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_update_call_log(self, call_id, call_data):
+        """Test updating a call log entry"""
+        success, response = self.make_request('PUT', f'calls/{call_id}', call_data)
+        
+        if success and response:
+            try:
+                updated_call = response.json()
+                return self.log_test("Update Call Log", True, f"- Updated: {list(call_data.keys())}")
+            except:
+                return self.log_test("Update Call Log", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Update Call Log", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_communication_stats(self):
+        """Test communication statistics endpoint"""
+        success, response = self.make_request('GET', 'communications/stats')
+        
+        if success and response:
+            try:
+                stats = response.json()
+                required_fields = ['email_stats', 'call_stats', 'recent_emails', 'recent_calls']
+                missing_fields = [field for field in required_fields if field not in stats]
+                
+                if not missing_fields:
+                    email_stats = stats.get('email_stats', {})
+                    call_stats = stats.get('call_stats', {})
+                    return self.log_test("Communication Stats", True, 
+                        f"- Emails: {email_stats.get('total', 0)} total, {email_stats.get('unread', 0)} unread | "
+                        f"Calls: {call_stats.get('total', 0)} total, {call_stats.get('missed', 0)} missed")
+                else:
+                    return self.log_test("Communication Stats", False, f"- Missing fields: {missing_fields}")
+            except:
+                return self.log_test("Communication Stats", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Communication Stats", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_email_threading(self, original_subject, lead_id=None):
+        """Test email threading functionality by sending reply emails"""
+        # Send original email
+        original_email_data = {
+            "recipient_emails": ["client@example.com"],
+            "subject": original_subject,
+            "body": "This is the original email message.",
+            "lead_id": lead_id
+        }
+        
+        success, original_email = self.test_send_email(original_email_data)
+        if not success or not original_email:
+            return False
+        
+        original_thread_id = original_email.get('thread_id')
+        
+        # Send reply email with "Re:" prefix
+        reply_email_data = {
+            "recipient_emails": ["client@example.com"],
+            "subject": f"Re: {original_subject}",
+            "body": "This is a reply to the original email.",
+            "lead_id": lead_id
+        }
+        
+        success, reply_email = self.test_send_email(reply_email_data)
+        if not success or not reply_email:
+            return False
+        
+        reply_thread_id = reply_email.get('thread_id')
+        
+        # Verify both emails are in the same thread
+        if original_thread_id == reply_thread_id:
+            return self.log_test("Email Threading", True, f"- Both emails in thread: {original_thread_id}")
+        else:
+            return self.log_test("Email Threading", False, f"- Different threads: {original_thread_id} vs {reply_thread_id}")
+
+    def run_communication_tests(self, lead_id=None):
+        """Run comprehensive communication features tests"""
+        print("\n📧 Testing Communication Features APIs...")
+        
+        # Test communication stats (initial state)
+        self.test_communication_stats()
+        
+        # Test getting emails (should be empty initially)
+        self.test_get_emails()
+        
+        # Test getting call logs (should be empty initially)
+        self.test_get_call_logs()
+        
+        # Test sending emails
+        test_emails = [
+            {
+                "recipient_emails": ["john.smith@email.com"],
+                "subject": "Property Inquiry Follow-up",
+                "body": "Thank you for your interest in our Manhattan penthouse. I'd like to schedule a viewing at your convenience.",
+                "lead_id": lead_id
+            },
+            {
+                "recipient_emails": ["jane.doe@email.com", "mike.johnson@email.com"],
+                "cc_emails": ["manager@richmen.com"],
+                "subject": "New Property Listings Available",
+                "body": "We have several new properties that match your criteria. Please let me know if you'd like to schedule viewings.",
+                "html_body": "<p>We have several new properties that match your criteria.</p><p>Please let me know if you'd like to schedule viewings.</p>"
+            },
+            {
+                "recipient_emails": ["client@example.com"],
+                "subject": "Market Update Report",
+                "body": "Here's the latest market update for your area of interest."
+            }
+        ]
+        
+        created_email_ids = []
+        for email_data in test_emails:
+            success, created_email = self.test_send_email(email_data)
+            if success and created_email:
+                created_email_ids.append(created_email['id'])
+        
+        # Test email threading
+        if lead_id:
+            self.test_email_threading("Property Viewing Confirmation", lead_id)
+        else:
+            self.test_email_threading("General Inquiry")
+        
+        # Test getting emails after creation
+        self.test_get_emails()
+        
+        # Test email filtering
+        self.test_get_emails(email_type="outbound")
+        if lead_id:
+            self.test_get_emails(lead_id=lead_id)
+        
+        # Test getting email threads
+        self.test_get_email_threads()
+        
+        # Test marking emails as read
+        if created_email_ids:
+            self.test_mark_email_read(created_email_ids[0])
+        
+        # Test creating call logs
+        test_calls = [
+            {
+                "contact_phone": "+1-555-0123",
+                "contact_name": "John Smith",
+                "lead_id": lead_id,
+                "call_type": "outbound",
+                "duration_minutes": 15,
+                "notes": "Discussed property viewing options and client preferences",
+                "outcome": "completed"
+            },
+            {
+                "contact_phone": "+1-555-0124",
+                "contact_name": "Jane Doe",
+                "call_type": "inbound",
+                "duration_minutes": 8,
+                "notes": "Client called with questions about financing options",
+                "outcome": "completed"
+            },
+            {
+                "contact_phone": "+1-555-0125",
+                "contact_name": "Mike Johnson",
+                "call_type": "outbound",
+                "duration_minutes": None,
+                "notes": "Attempted to reach client for follow-up",
+                "outcome": "no_answer"
+            },
+            {
+                "contact_phone": "+1-555-0126",
+                "contact_name": "Sarah Wilson",
+                "call_type": "missed",
+                "duration_minutes": None,
+                "notes": "Missed call from potential client",
+                "outcome": "voicemail"
+            }
+        ]
+        
+        created_call_ids = []
+        for call_data in test_calls:
+            success, created_call = self.test_create_call_log(call_data)
+            if success and created_call:
+                created_call_ids.append(created_call['id'])
+        
+        # Test getting call logs after creation
+        self.test_get_call_logs()
+        
+        # Test call log filtering
+        self.test_get_call_logs(call_type="outbound")
+        self.test_get_call_logs(call_type="inbound")
+        self.test_get_call_logs(call_type="missed")
+        if lead_id:
+            self.test_get_call_logs(lead_id=lead_id)
+        
+        # Test updating call logs
+        if created_call_ids:
+            update_data = {
+                "contact_phone": "+1-555-0123",
+                "contact_name": "John Smith Updated",
+                "call_type": "outbound",
+                "duration_minutes": 20,
+                "notes": "Updated: Extended discussion about property features and pricing",
+                "outcome": "completed"
+            }
+            self.test_update_call_log(created_call_ids[0], update_data)
+        
+        # Test communication stats after creating emails and calls
+        self.test_communication_stats()
+        
+        # Test error handling - invalid email ID
+        success, response = self.make_request('PUT', 'emails/invalid-id/read', expected_status=404)
+        if response and response.status_code == 404:
+            self.log_test("Invalid Email ID Handling", True, "- Correctly returned 404")
+        else:
+            self.log_test("Invalid Email ID Handling", False, f"- Expected 404, got {response.status_code if response else 'No response'}")
+        
+        # Test error handling - invalid call ID
+        success, response = self.make_request('PUT', 'calls/invalid-id', {"notes": "test"}, expected_status=404)
+        if response and response.status_code == 404:
+            self.log_test("Invalid Call ID Handling", True, "- Correctly returned 404")
+        else:
+            self.log_test("Invalid Call ID Handling", False, f"- Expected 404, got {response.status_code if response else 'No response'}")
+        
+        return True
+
     def run_comprehensive_test(self):
         """Run all backend tests"""
         print("🚀 Starting Rich Men Dream CRM Backend Tests")
