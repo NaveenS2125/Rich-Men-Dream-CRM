@@ -472,6 +472,38 @@ async def match_leads_to_property(property_id: str, current_user: User = Depends
     leads = await db.leads.find(query).limit(10).to_list(10)
     return [Lead(**lead) for lead in leads]
 
+# Property matching for leads (original endpoint)
+@api_router.get("/properties/match/{lead_id}", response_model=List[Property])
+async def match_properties(lead_id: str, current_user: User = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    
+    query = {"status": PropertyStatus.AVAILABLE}
+    
+    # Match by budget
+    if lead.get("budget_min") or lead.get("budget_max"):
+        price_query = {}
+        if lead.get("budget_min"):
+            price_query["$gte"] = lead["budget_min"]
+        if lead.get("budget_max"):
+            price_query["$lte"] = lead["budget_max"]
+        query["price"] = price_query
+    
+    # Match by property type
+    if lead.get("property_type"):
+        query["property_type"] = lead["property_type"]
+    
+    # Match by location
+    if lead.get("preferred_location"):
+        query["$or"] = [
+            {"city": {"$regex": lead["preferred_location"], "$options": "i"}},
+            {"address": {"$regex": lead["preferred_location"], "$options": "i"}}
+        ]
+    
+    properties = await db.properties.find(query).limit(20).to_list(20)
+    return [Property(**prop) for prop in properties]
+
 # Viewing routes
 @api_router.post("/viewings", response_model=Viewing)
 async def create_viewing(viewing_data: ViewingCreate, current_user: User = Depends(get_current_user)):
