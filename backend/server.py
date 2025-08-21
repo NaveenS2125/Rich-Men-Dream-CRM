@@ -537,35 +537,113 @@ async def update_deal(deal_id: str, deal_update: DealUpdate, current_user: User 
     updated_deal = await db.deals.find_one({"id": deal_id})
     return Deal(**updated_deal)
 
-# Dashboard stats
+# Dashboard stats with enhanced data
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
     query = {}
     if current_user.role == UserRole.AGENT:
         query["assigned_agent_id"] = current_user.id
     
+    # Get leads data
     total_leads = await db.leads.count_documents(query)
     
     query_active = query.copy()
     query_active["status"] = {"$nin": [LeadStatus.CLOSED_WON, LeadStatus.CLOSED_LOST]}
     active_leads = await db.leads.count_documents(query_active)
     
+    # Get properties data
     total_properties = await db.properties.count_documents({})
     available_properties = await db.properties.count_documents({"status": PropertyStatus.AVAILABLE})
     
+    # Get deals data
     deal_query = {}
     if current_user.role == UserRole.AGENT:
         deal_query["agent_id"] = current_user.id
     
     total_deals = await db.deals.count_documents(deal_query)
     
-    # Calculate total commission for closed deals
+    # Get closed deals and revenue
     closed_deals = await db.deals.find({
         **deal_query, 
         "stage": DealStage.CLOSED_WON
     }).to_list(None)
     
     total_commission = sum(deal.get("commission_amount", 0) for deal in closed_deals)
+    total_revenue = sum(deal.get("value", 0) for deal in closed_deals)
+    
+    # Get leads by status for charts
+    leads_by_status = {}
+    for status in LeadStatus:
+        count = await db.leads.count_documents({**query, "status": status.value})
+        leads_by_status[status.value] = count
+    
+    # Get properties by type for pie chart
+    properties_by_type = {}
+    for prop_type in PropertyType:
+        count = await db.properties.count_documents({"property_type": prop_type.value})
+        properties_by_type[prop_type.value] = count
+    
+    # Get deals by stage
+    deals_by_stage = {}
+    for stage in DealStage:
+        count = await db.deals.count_documents({**deal_query, "stage": stage.value})
+        deals_by_stage[stage.value] = count
+    
+    # Get monthly data for last 6 months
+    from datetime import datetime, timedelta
+    import calendar
+    
+    monthly_data = []
+    current_date = datetime.now(timezone.utc)
+    
+    for i in range(6):
+        # Calculate date for each month
+        month_date = current_date - timedelta(days=30 * i)
+        month_start = month_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if month_date.month == 12:
+            month_end = month_date.replace(year=month_date.year + 1, month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        else:
+            month_end = month_date.replace(month=month_date.month + 1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        
+        # Count leads created in this month
+        leads_count = await db.leads.count_documents({
+            **query,
+            "created_at": {"$gte": month_start, "$lt": month_end}
+        })
+        
+        # Count deals closed in this month
+        deals_closed = await db.deals.count_documents({
+            **deal_query,
+            "stage": DealStage.CLOSED_WON,
+            "updated_at": {"$gte": month_start, "$lt": month_end}
+        })
+        
+        # Calculate commission for the month
+        monthly_deals = await db.deals.find({
+            **deal_query,
+            "stage": DealStage.CLOSED_WON,
+            "updated_at": {"$gte": month_start, "$lt": month_end}
+        }).to_list(None)
+        
+        monthly_commission = sum(deal.get("commission_amount", 0) for deal in monthly_deals)
+        monthly_revenue = sum(deal.get("value", 0) for deal in monthly_deals)
+        
+        monthly_data.append({
+            "month": calendar.month_abbr[month_date.month],
+            "year": month_date.year,
+            "leads": leads_count,
+            "deals_closed": deals_closed,
+            "commission": monthly_commission,
+            "revenue": monthly_revenue
+        })
+    
+    # Reverse to get chronological order
+    monthly_data.reverse()
+    
+    # Calculate activity metrics (mock data for now - will be real when we add communication features)
+    emails_sent = total_leads * 3  # Estimate 3 emails per lead
+    calls_made = total_leads * 2   # Estimate 2 calls per lead  
+    meetings_scheduled = len(closed_deals) * 2  # Estimate 2 meetings per closed deal
     
     return {
         "total_leads": total_leads,
@@ -573,7 +651,16 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
         "total_properties": total_properties,
         "available_properties": available_properties,
         "total_deals": total_deals,
-        "total_commission": total_commission
+        "closed_deals": len(closed_deals),
+        "total_commission": total_commission,
+        "total_revenue": total_revenue,
+        "emails_sent": emails_sent,
+        "calls_made": calls_made,
+        "meetings_scheduled": meetings_scheduled,
+        "leads_by_status": leads_by_status,
+        "properties_by_type": properties_by_type,
+        "deals_by_stage": deals_by_stage,
+        "monthly_data": monthly_data
     }
 
 # Include the router in the main app
