@@ -1276,11 +1276,7 @@ const App = () => {
               <Route path="/pipeline" element={
                 <ProtectedRoute>
                   <Layout>
-                    <div className="page-placeholder">
-                      <TrendingUp className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-                      <h2 className="text-2xl font-bold mb-2">Sales Pipeline</h2>
-                      <p className="text-muted-foreground">Sales pipeline features coming next...</p>
-                    </div>
+                    <SalesPipelinePage />
                   </Layout>
                 </ProtectedRoute>
               } />
