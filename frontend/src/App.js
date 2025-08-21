@@ -31,7 +31,9 @@ import {
   CheckCircle, Clock, Star, Target, Bell,
   Sun, Moon, Activity, Zap, AlertCircle,
   FileText, UserPlus, Calendar as Cal, TrendingDown,
-  Building2, Handshake, PhoneCall, MessageSquare
+  Building2, Handshake, PhoneCall, MessageSquare,
+  Camera, Upload, X, Heart, Share, Bed, Bath,
+  Square, Calendar as CalIcon, Tag, Info, ExternalLink
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
