@@ -28,7 +28,7 @@ import {
   Home, Users, Building, Calendar as CalendarIcon, TrendingUp, 
   BarChart3, Settings, LogOut, Plus, Search, Filter, Eye,
   Phone, Mail, MapPin, DollarSign, User, Edit, Trash2,
-  CheckCircle, Clock, Star, Target, PieChart, Bell,
+  CheckCircle, Clock, Star, Target, Bell,
   Sun, Moon, Construction, Activity, Zap, AlertCircle,
   FileText, UserPlus, Calendar as Cal, TrendingDown
 } from 'lucide-react';
