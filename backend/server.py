@@ -727,6 +727,41 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+@app.on_event("startup")
+async def startup_db_client():
+    # Create demo data if no users exist
+    user_count = await db.users.count_documents({})
+    if user_count == 0:
+        logger.info("No users found, creating demo data...")
+        
+        # Create demo admin user
+        admin_user = {
+            "id": str(uuid.uuid4()),
+            "first_name": "Admin",
+            "last_name": "User",
+            "email": "admin@richmen.com",
+            "role": UserRole.ADMIN.value,
+            "hashed_password": get_password_hash("admin123"),
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc)
+        }
+        await db.users.insert_one(admin_user)
+        
+        # Create demo agent user
+        agent_user = {
+            "id": str(uuid.uuid4()),
+            "first_name": "John",
+            "last_name": "Agent",
+            "email": "agent@richmen.com",
+            "role": UserRole.AGENT.value,
+            "hashed_password": get_password_hash("agent123"),
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc)
+        }
+        await db.users.insert_one(agent_user)
+        
+        logger.info("Demo data created successfully!")
+
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
