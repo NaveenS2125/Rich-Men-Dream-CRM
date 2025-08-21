@@ -1082,6 +1082,226 @@ async def get_communication_stats(current_user: User = Depends(get_current_user)
         "recent_calls": [CallLog(**call) for call in recent_calls]
     }
 
+# Document Management Endpoints
+UPLOAD_DIR = Path("uploads")
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+def get_file_path(filename: str) -> Path:
+    """Generate safe file path for uploads"""
+    return UPLOAD_DIR / filename
+
+def generate_unique_filename(original_filename: str) -> str:
+    """Generate unique filename to avoid conflicts"""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    name, ext = os.path.splitext(original_filename)
+    return f"{timestamp}_{uuid.uuid4().hex[:8]}_{name}{ext}"
+
+@api_router.post("/documents/upload", response_model=Document)
+async def upload_document(
+    file: UploadFile = File(...),
+    name: Optional[str] = None,
+    category: Optional[str] = None,
+    description: Optional[str] = None,
+    lead_id: Optional[str] = None,
+    property_id: Optional[str] = None,
+    deal_id: Optional[str] = None,
+    is_public: bool = False,
+    current_user: User = Depends(get_current_user)
+):
+    """Upload a document file"""
+    
+    # Validate file type
+    allowed_types = {
+        'application/pdf', 'image/jpeg', 'image/png', 'image/gif',
+        'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'text/plain', 'text/csv'
+    }
+    
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail=f"File type {file.content_type} not allowed")
+    
+    # Generate unique filename
+    unique_filename = generate_unique_filename(file.filename)
+    file_path = get_file_path(unique_filename)
+    
+    try:
+        # Save file to disk
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        # Create document record
+        document = Document(
+            name=name or file.filename,
+            original_filename=file.filename,
+            file_path=str(file_path),
+            file_size=file_path.stat().st_size,
+            mime_type=file.content_type,
+            category=DocumentCategory(category) if category else DocumentCategory.OTHER,
+            description=description,
+            lead_id=lead_id,
+            property_id=property_id,
+            deal_id=deal_id,
+            uploaded_by=current_user.id,
+            is_public=is_public
+        )
+        
+        await db.documents.insert_one(document.dict())
+        return document
+        
+    except Exception as e:
+        # Clean up file if database insert fails
+        if file_path.exists():
+            file_path.unlink()
+        raise HTTPException(status_code=500, detail=f"Failed to upload document: {str(e)}")
+
+@api_router.get("/documents", response_model=List[Document])
+async def get_documents(
+    skip: int = 0,
+    limit: int = 50,
+    category: Optional[str] = None,
+    lead_id: Optional[str] = None,
+    property_id: Optional[str] = None,
+    deal_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get documents with optional filtering"""
+    query = {}
+    
+    # Filter by user if not admin
+    if current_user.role != UserRole.ADMIN:
+        query["$or"] = [
+            {"uploaded_by": current_user.id},
+            {"is_public": True}
+        ]
+    
+    if category:
+        query["category"] = category
+    if lead_id:
+        query["lead_id"] = lead_id
+    if property_id:
+        query["property_id"] = property_id
+    if deal_id:
+        query["deal_id"] = deal_id
+    
+    documents = await db.documents.find(query).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    return [Document(**doc) for doc in documents]
+
+@api_router.get("/documents/{document_id}", response_model=Document)
+async def get_document(document_id: str, current_user: User = Depends(get_current_user)):
+    """Get a specific document"""
+    document = await db.documents.find_one({"id": document_id})
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Check access permissions
+    if (current_user.role != UserRole.ADMIN and 
+        document["uploaded_by"] != current_user.id and 
+        not document.get("is_public", False)):
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    return Document(**document)
+
+@api_router.get("/documents/{document_id}/download")
+async def download_document(document_id: str, current_user: User = Depends(get_current_user)):
+    """Download a document file"""
+    document = await db.documents.find_one({"id": document_id})
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Check access permissions
+    if (current_user.role != UserRole.ADMIN and 
+        document["uploaded_by"] != current_user.id and 
+        not document.get("is_public", False)):
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    file_path = Path(document["file_path"])
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found on server")
+    
+    return FileResponse(
+        path=str(file_path),
+        filename=document["original_filename"],
+        media_type=document["mime_type"]
+    )
+
+@api_router.put("/documents/{document_id}", response_model=Document)
+async def update_document(
+    document_id: str,
+    document_update: DocumentUpdate,
+    current_user: User = Depends(get_current_user)
+):
+    """Update document metadata"""
+    document = await db.documents.find_one({"id": document_id})
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Check permissions
+    if (current_user.role != UserRole.ADMIN and document["uploaded_by"] != current_user.id):
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    update_data = {k: v for k, v in document_update.dict().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    await db.documents.update_one({"id": document_id}, {"$set": update_data})
+    updated_document = await db.documents.find_one({"id": document_id})
+    return Document(**updated_document)
+
+@api_router.delete("/documents/{document_id}")
+async def delete_document(document_id: str, current_user: User = Depends(get_current_user)):
+    """Delete a document"""
+    document = await db.documents.find_one({"id": document_id})
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Check permissions
+    if (current_user.role != UserRole.ADMIN and document["uploaded_by"] != current_user.id):
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Delete file from disk
+    file_path = Path(document["file_path"])
+    if file_path.exists():
+        file_path.unlink()
+    
+    # Delete from database
+    await db.documents.delete_one({"id": document_id})
+    return {"message": "Document deleted successfully"}
+
+@api_router.get("/documents/stats")
+async def get_document_stats(current_user: User = Depends(get_current_user)):
+    """Get document statistics"""
+    query = {}
+    if current_user.role != UserRole.ADMIN:
+        query["$or"] = [
+            {"uploaded_by": current_user.id},
+            {"is_public": True}
+        ]
+    
+    # Total documents
+    total_documents = await db.documents.count_documents(query)
+    
+    # Documents by category
+    categories = {}
+    for category in DocumentCategory:
+        count = await db.documents.count_documents({**query, "category": category.value})
+        if count > 0:
+            categories[category.value] = count
+    
+    # Recent documents
+    recent_documents = await db.documents.find(query).sort("created_at", -1).limit(10).to_list(10)
+    
+    # Total file size
+    all_docs = await db.documents.find(query).to_list(None)
+    total_size = sum(doc.get("file_size", 0) for doc in all_docs)
+    
+    return {
+        "total_documents": total_documents,
+        "categories": categories,
+        "recent_documents": [Document(**doc) for doc in recent_documents],
+        "total_size_bytes": total_size,
+        "total_size_mb": round(total_size / (1024 * 1024), 2)
+    }
+
 # Dashboard stats with enhanced data
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
