@@ -1099,13 +1099,13 @@ def generate_unique_filename(original_filename: str) -> str:
 @api_router.post("/documents/upload", response_model=Document)
 async def upload_document(
     file: UploadFile = File(...),
-    name: Optional[str] = None,
-    category: Optional[str] = None,
-    description: Optional[str] = None,
-    lead_id: Optional[str] = None,
-    property_id: Optional[str] = None,
-    deal_id: Optional[str] = None,
-    is_public: bool = False,
+    name: Optional[str] = Form(None),
+    category: Optional[str] = Form(None),
+    description: Optional[str] = Form(None),
+    lead_id: Optional[str] = Form(None),
+    property_id: Optional[str] = Form(None),
+    deal_id: Optional[str] = Form(None),
+    is_public: bool = Form(False),
     current_user: User = Depends(get_current_user)
 ):
     """Upload a document file"""
