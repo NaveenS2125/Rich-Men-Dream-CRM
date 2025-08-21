@@ -1959,6 +1959,280 @@ body {
 }
 
 
+/* Document Management Styles */
+.documents-page {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.doc-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.doc-stats-grid .stat-card.total {
+  border-left: 4px solid #3b82f6;
+}
+
+.doc-stats-grid .stat-card.storage {
+  border-left: 4px solid #10b981;
+}
+
+.doc-stats-grid .stat-card.categories {
+  border-left: 4px solid #f59e0b;
+}
+
+.doc-stats-grid .stat-card.recent {
+  border-left: 4px solid #8b5cf6;
+}
+
+.doc-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+  max-width: 300px;
+}
+
+.category-select {
+  min-width: 250px;
+}
+
+.documents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.5rem;
+}
+
+.document-card {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+  overflow: hidden;
+  transition: all 0.2s;
+}
+
+.document-card:hover {
+  border-color: var(--primary/30);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+}
+
+.doc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background: var(--muted/30);
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary/10);
+  border-radius: 50%;
+  color: var(--primary);
+}
+
+.doc-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.doc-content {
+  padding: 1rem;
+}
+
+.doc-name {
+  font-weight: 600;
+  margin: 0 0 0.25rem 0;
+  color: var(--foreground);
+  line-height: 1.4;
+}
+
+.doc-filename {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  margin: 0 0 0.5rem 0;
+  word-break: break-all;
+}
+
+.doc-description {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  margin: 0 0 1rem 0;
+  line-height: 1.4;
+}
+
+.doc-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 1rem 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.doc-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.category-badge.contract {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.category-badge.property_photos {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.category-badge.floor_plans {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.category-badge.inspection_report {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.category-badge.appraisal {
+  background: #fce7f3;
+  color: #be185d;
+}
+
+.category-badge.legal_documents {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.category-badge.marketing_materials {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.category-badge.client_documents {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.category-badge.other {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.upload-dialog {
+  max-width: 600px;
+}
+
+.upload-form {
+  space-y: 1.5rem;
+}
+
+.file-info {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  margin-top: 0.5rem;
+}
+
+.form-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--muted/30);
+  border-radius: 0.5rem;
+}
+
+.upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 0.5rem;
+  background: var(--muted);
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.3s ease;
+}
+
+.progress-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--foreground);
+  min-width: 3rem;
+  text-align: right;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+}
+
+/* Responsive design for documents */
+@media (max-width: 768px) {
+  .doc-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .documents-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .doc-header {
+    padding: 0.75rem;
+  }
+  
+  .doc-content {
+    padding: 0.75rem;
+  }
+  
+  .doc-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+}
+
+/* Dark mode adjustments for documents */
+[data-theme="dark"] .doc-stats-grid .stat-card.total {
+  border-left-color: #60a5fa;
+}
+
+[data-theme="dark"] .doc-stats-grid .stat-card.storage {
+  border-left-color: #34d399;
+}
+
+[data-theme="dark"] .doc-stats-grid .stat-card.categories {
+  border-left-color: #fbbf24;
+}
+
+[data-theme="dark"] .doc-stats-grid .stat-card.recent {
+  border-left-color: #a78bfa;
+}
+
+[data-theme="dark"] .document-card:hover {
+  box-shadow: 0 4px 8px rgba(255, 255, 255, 0.1);
+}
+
 /* Communications Styles */
 .communications-page {
   max-width: 1400px;
