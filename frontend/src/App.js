@@ -2613,6 +2613,452 @@ const ViewingsPage = () => {
   );
 };
 
+// Documents Management Component
+const DocumentsPage = () => {
+  const [documents, setDocuments] = useState([]);
+  const [documentStats, setDocumentStats] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [showUpload, setShowUpload] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [uploadForm, setUploadForm] = useState({
+    name: '',
+    category: 'other',
+    description: '',
+    lead_id: '',
+    property_id: '',
+    deal_id: '',
+    is_public: false
+  });
+
+  const [selectedFile, setSelectedFile] = useState(null);
+
+  const documentCategories = [
+    { value: 'contract', label: 'Contract', icon: FileText },
+    { value: 'property_photos', label: 'Property Photos', icon: Camera },
+    { value: 'floor_plans', label: 'Floor Plans', icon: Square },
+    { value: 'inspection_report', label: 'Inspection Report', icon: Info },
+    { value: 'appraisal', label: 'Appraisal', icon: Tag },
+    { value: 'legal_documents', label: 'Legal Documents', icon: FileText },
+    { value: 'marketing_materials', label: 'Marketing Materials', icon: Share },
+    { value: 'client_documents', label: 'Client Documents', icon: User },
+    { value: 'other', label: 'Other', icon: FileText }
+  ];
+
+  const fetchDocuments = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const params = selectedCategory !== 'all' ? `?category=${selectedCategory}` : '';
+      const response = await axios.get(`${API}/documents${params}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setDocuments(response.data);
+    } catch (error) {
+      console.error('Error fetching documents:', error);
+      toast({ title: "Error", description: "Failed to load documents" });
+    }
+  };
+
+  const fetchDocumentStats = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`${API}/documents/stats`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setDocumentStats(response.data);
+    } catch (error) {
+      console.error('Error fetching document stats:', error);
+    }
+  };
+
+  const uploadDocument = async (e) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      toast({ title: "Error", description: "Please select a file to upload" });
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+    formData.append('name', uploadForm.name || selectedFile.name);
+    formData.append('category', uploadForm.category);
+    formData.append('description', uploadForm.description);
+    formData.append('is_public', uploadForm.is_public);
+    
+    if (uploadForm.lead_id) formData.append('lead_id', uploadForm.lead_id);
+    if (uploadForm.property_id) formData.append('property_id', uploadForm.property_id);
+    if (uploadForm.deal_id) formData.append('deal_id', uploadForm.deal_id);
+
+    try {
+      const token = localStorage.getItem('token');
+      setUploadProgress(0);
+      
+      await axios.post(`${API}/documents/upload`, formData, {
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'multipart/form-data'
+        },
+        onUploadProgress: (progressEvent) => {
+          const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          setUploadProgress(percentCompleted);
+        }
+      });
+
+      toast({ title: "Success", description: "Document uploaded successfully" });
+      setShowUpload(false);
+      setSelectedFile(null);
+      setUploadForm({
+        name: '',
+        category: 'other',
+        description: '',
+        lead_id: '',
+        property_id: '',
+        deal_id: '',
+        is_public: false
+      });
+      setUploadProgress(0);
+      fetchDocuments();
+      fetchDocumentStats();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to upload document" });
+      setUploadProgress(0);
+    }
+  };
+
+  const downloadDocument = async (documentId, filename) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`${API}/documents/${documentId}/download`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob'
+      });
+
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to download document" });
+    }
+  };
+
+  const deleteDocument = async (documentId) => {
+    if (!window.confirm('Are you sure you want to delete this document?')) return;
+
+    try {
+      const token = localStorage.getItem('token');
+      await axios.delete(`${API}/documents/${documentId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast({ title: "Success", description: "Document deleted successfully" });
+      fetchDocuments();
+      fetchDocumentStats();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to delete document" });
+    }
+  };
+
+  useEffect(() => {
+    Promise.all([fetchDocuments(), fetchDocumentStats()]).finally(() => setLoading(false));
+  }, [selectedCategory]);
+
+  const formatFileSize = (bytes) => {
+    if (!bytes) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString();
+  };
+
+  const getCategoryIcon = (category) => {
+    const categoryData = documentCategories.find(cat => cat.value === category);
+    return categoryData ? categoryData.icon : FileText;
+  };
+
+  if (loading) return <div className="loading">Loading documents...</div>;
+
+  return (
+    <div className="documents-page page-container">
+      <div className="page-header">
+        <div className="header-content">
+          <h1 className="page-title">Document Management</h1>
+          <p className="page-subtitle">Manage files, contracts, and property documents</p>
+        </div>
+        <div className="header-actions">
+          <Button onClick={() => setShowUpload(true)} className="action-btn primary">
+            <Upload className="w-4 h-4" />
+            Upload Document
+          </Button>
+        </div>
+      </div>
+
+      {/* Document Stats */}
+      <div className="doc-stats-grid">
+        <Card className="stat-card total">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <FileText className="w-5 h-5" />
+              Total Documents
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{documentStats.total_documents || 0}</div>
+            <p className="stat-label">Files stored</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card storage">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Upload className="w-5 h-5" />
+              Storage Used
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{documentStats.total_size_mb || 0} MB</div>
+            <p className="stat-label">Total file size</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card categories">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Tag className="w-5 h-5" />
+              Categories
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{Object.keys(documentStats.categories || {}).length}</div>
+            <p className="stat-label">Document types</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card recent">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Clock className="w-5 h-5" />
+              Recent Uploads
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{documentStats.recent_documents?.length || 0}</div>
+            <p className="stat-label">Last 10 documents</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Category Filter */}
+      <div className="doc-filters">
+        <Label>Filter by Category</Label>
+        <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+          <SelectTrigger className="category-select">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Categories</SelectItem>
+            {documentCategories.map((category) => (
+              <SelectItem key={category.value} value={category.value}>
+                <div className="flex items-center gap-2">
+                  <category.icon className="w-4 h-4" />
+                  {category.label}
+                </div>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Documents Grid */}
+      <Card className="documents-card">
+        <CardHeader>
+          <CardTitle>Documents</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            {documents.length} document{documents.length !== 1 ? 's' : ''} found
+          </p>
+        </CardHeader>
+        <CardContent>
+          {documents.length === 0 ? (
+            <div className="empty-state">
+              <FileText className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-lg font-semibold mb-2">No Documents</h3>
+              <p className="text-muted-foreground mb-4">Start uploading documents to organize your files.</p>
+              <Button onClick={() => setShowUpload(true)}>
+                <Upload className="w-4 h-4" />
+                Upload First Document
+              </Button>
+            </div>
+          ) : (
+            <div className="documents-grid">
+              {documents.map((doc) => {
+                const CategoryIcon = getCategoryIcon(doc.category);
+                return (
+                  <div key={doc.id} className="document-card">
+                    <div className="doc-header">
+                      <div className="doc-icon">
+                        <CategoryIcon className="w-6 h-6" />
+                      </div>
+                      <div className="doc-actions">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => downloadDocument(doc.id, doc.original_filename)}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        {(user.role === 'admin' || doc.uploaded_by === user.id) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => deleteDocument(doc.id)}
+                            className="text-red-500 hover:text-red-700"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="doc-content">
+                      <h4 className="doc-name">{doc.name}</h4>
+                      <p className="doc-filename">{doc.original_filename}</p>
+                      
+                      {doc.description && (
+                        <p className="doc-description">{doc.description}</p>
+                      )}
+                      
+                      <div className="doc-meta">
+                        <span className="doc-size">{formatFileSize(doc.file_size)}</span>
+                        <span className="doc-date">{formatDate(doc.created_at)}</span>
+                      </div>
+                      
+                      <div className="doc-badges">
+                        <Badge className={`category-badge ${doc.category}`}>
+                          {documentCategories.find(cat => cat.value === doc.category)?.label || doc.category}
+                        </Badge>
+                        {doc.is_public && <Badge variant="outline">Public</Badge>}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Upload Dialog */}
+      <Dialog open={showUpload} onOpenChange={setShowUpload}>
+        <DialogContent className="upload-dialog">
+          <DialogHeader>
+            <DialogTitle>Upload Document</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={uploadDocument} className="upload-form">
+            <div className="form-group">
+              <Label htmlFor="file">Select File</Label>
+              <Input
+                id="file"
+                type="file"
+                onChange={(e) => setSelectedFile(e.target.files[0])}
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.txt,.csv"
+                required
+              />
+              {selectedFile && (
+                <p className="file-info">
+                  Selected: {selectedFile.name} ({formatFileSize(selectedFile.size)})
+                </p>
+              )}
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="name">Document Name</Label>
+              <Input
+                id="name"
+                value={uploadForm.name}
+                onChange={(e) => setUploadForm({...uploadForm, name: e.target.value})}
+                placeholder={selectedFile?.name || "Enter document name"}
+              />
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="category">Category</Label>
+              <Select value={uploadForm.category} onValueChange={(value) => setUploadForm({...uploadForm, category: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {documentCategories.map((category) => (
+                    <SelectItem key={category.value} value={category.value}>
+                      <div className="flex items-center gap-2">
+                        <category.icon className="w-4 h-4" />
+                        {category.label}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="description">Description (optional)</Label>
+              <Textarea
+                id="description"
+                value={uploadForm.description}
+                onChange={(e) => setUploadForm({...uploadForm, description: e.target.value})}
+                placeholder="Brief description of the document"
+                rows={3}
+              />
+            </div>
+
+            <div className="form-checkbox">
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="is_public"
+                  checked={uploadForm.is_public}
+                  onCheckedChange={(checked) => setUploadForm({...uploadForm, is_public: checked})}
+                />
+                <Label htmlFor="is_public">Make public (visible to all team members)</Label>
+              </div>
+            </div>
+
+            {uploadProgress > 0 && (
+              <div className="upload-progress">
+                <div className="progress-bar">
+                  <div 
+                    className="progress-fill" 
+                    style={{ width: `${uploadProgress}%` }}
+                  ></div>
+                </div>
+                <span className="progress-text">{uploadProgress}%</span>
+              </div>
+            )}
+
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={() => setShowUpload(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!selectedFile || uploadProgress > 0}>
+                <Upload className="w-4 h-4" />
+                {uploadProgress > 0 ? 'Uploading...' : 'Upload Document'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
 // Communications Component
 const CommunicationsPage = () => {
   const [activeTab, setActiveTab] = useState('emails');
