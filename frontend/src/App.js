@@ -457,4 +457,469 @@ const App = () => {
   );
 };
 
+// Leads Management Component
+const LeadsPage = () => {
+  const [leads, setLeads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingLead, setEditingLead] = useState(null);
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [formData, setFormData] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    budget_min: '',
+    budget_max: '',
+    preferred_location: '',
+    property_type: '',
+    notes: ''
+  });
+
+  const statusOptions = [
+    { value: 'new', label: 'New', color: 'bg-blue-100 text-blue-800' },
+    { value: 'contacted', label: 'Contacted', color: 'bg-yellow-100 text-yellow-800' },
+    { value: 'qualified', label: 'Qualified', color: 'bg-green-100 text-green-800' },
+    { value: 'viewing_scheduled', label: 'Viewing Scheduled', color: 'bg-purple-100 text-purple-800' },
+    { value: 'offer_made', label: 'Offer Made', color: 'bg-indigo-100 text-indigo-800' },
+    { value: 'closed_won', label: 'Closed Won', color: 'bg-green-100 text-green-800' },
+    { value: 'closed_lost', label: 'Closed Lost', color: 'bg-red-100 text-red-800' }
+  ];
+
+  const propertyTypes = [
+    { value: 'apartment', label: 'Apartment' },
+    { value: 'house', label: 'House' },
+    { value: 'condo', label: 'Condo' },
+    { value: 'townhouse', label: 'Townhouse' },
+    { value: 'commercial', label: 'Commercial' }
+  ];
+
+  const fetchLeads = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/leads`);
+      setLeads(response.data);
+    } catch (error) {
+      toast({
+        title: "Error loading leads",
+        description: "Failed to fetch leads data",
+        variant: "destructive",
+      });
+    }
+    setLoading(false);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const leadData = {
+        ...formData,
+        budget_min: formData.budget_min ? parseFloat(formData.budget_min) : null,
+        budget_max: formData.budget_max ? parseFloat(formData.budget_max) : null,
+      };
+
+      if (editingLead) {
+        await axios.put(`${API}/leads/${editingLead.id}`, leadData);
+        toast({
+          title: "Lead updated",
+          description: "Lead has been updated successfully",
+        });
+      } else {
+        await axios.post(`${API}/leads`, leadData);
+        toast({
+          title: "Lead created",
+          description: "New lead has been added successfully",
+        });
+      }
+
+      setFormData({
+        first_name: '',
+        last_name: '',
+        email: '',
+        phone: '',
+        budget_min: '',
+        budget_max: '',
+        preferred_location: '',
+        property_type: '',
+        notes: ''
+      });
+      setShowAddForm(false);
+      setEditingLead(null);
+      fetchLeads();
+    } catch (error) {
+      toast({
+        title: editingLead ? "Error updating lead" : "Error creating lead",
+        description: error.response?.data?.detail || "Something went wrong",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleEdit = (lead) => {
+    setEditingLead(lead);
+    setFormData({
+      first_name: lead.first_name || '',
+      last_name: lead.last_name || '',
+      email: lead.email || '',
+      phone: lead.phone || '',
+      budget_min: lead.budget_min || '',
+      budget_max: lead.budget_max || '',
+      preferred_location: lead.preferred_location || '',
+      property_type: lead.property_type || '',
+      notes: lead.notes || ''
+    });
+    setShowAddForm(true);
+  };
+
+  const handleDelete = async (leadId) => {
+    if (!window.confirm('Are you sure you want to delete this lead?')) return;
+    
+    try {
+      await axios.delete(`${API}/leads/${leadId}`);
+      toast({
+        title: "Lead deleted",
+        description: "Lead has been deleted successfully",
+      });
+      fetchLeads();
+    } catch (error) {
+      toast({
+        title: "Error deleting lead",
+        description: "Failed to delete lead",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStatusUpdate = async (leadId, newStatus) => {
+    try {
+      await axios.put(`${API}/leads/${leadId}`, { status: newStatus });
+      toast({
+        title: "Status updated",
+        description: "Lead status has been updated",
+      });
+      fetchLeads();
+    } catch (error) {
+      toast({
+        title: "Error updating status",
+        description: "Failed to update lead status",
+        variant: "destructive",
+      });
+    }
+  };
+
+  useEffect(() => {
+    fetchLeads();
+  }, []);
+
+  const filteredLeads = leads.filter(lead => {
+    const matchesSearch = 
+      lead.first_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      lead.last_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (lead.email && lead.email.toLowerCase().includes(searchTerm.toLowerCase()));
+    
+    const matchesStatus = statusFilter === 'all' || lead.status === statusFilter;
+    
+    return matchesSearch && matchesStatus;
+  });
+
+  if (loading) return <div className="loading">Loading leads...</div>;
+
+  return (
+    <div className="leads-page">
+      <div className="leads-header">
+        <div>
+          <h1 className="page-title">Lead Management</h1>
+          <p className="page-subtitle">Manage and track your real estate leads</p>
+        </div>
+        <Button 
+          onClick={() => {
+            setEditingLead(null);
+            setFormData({
+              first_name: '',
+              last_name: '',
+              email: '',
+              phone: '',
+              budget_min: '',
+              budget_max: '',
+              preferred_location: '',
+              property_type: '',
+              notes: ''
+            });
+            setShowAddForm(true);
+          }}
+          className="add-lead-btn"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          Add New Lead
+        </Button>
+      </div>
+
+      <div className="leads-filters">
+        <div className="search-filter">
+          <Search className="w-4 h-4 text-slate-400" />
+          <Input
+            placeholder="Search leads by name or email..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="search-input"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="status-filter">
+            <SelectValue placeholder="Filter by status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            {statusOptions.map(status => (
+              <SelectItem key={status.value} value={status.value}>
+                {status.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="leads-grid">
+        {filteredLeads.length === 0 ? (
+          <div className="empty-state">
+            <Users className="w-16 h-16 text-slate-400 mx-auto mb-4" />
+            <h3 className="text-xl font-semibold text-slate-600 mb-2">No leads found</h3>
+            <p className="text-slate-500 mb-4">
+              {searchTerm || statusFilter !== 'all' 
+                ? 'Try adjusting your search or filters'
+                : 'Start by adding your first lead to the system'
+              }
+            </p>
+            <Button onClick={() => setShowAddForm(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add Your First Lead
+            </Button>
+          </div>
+        ) : (
+          filteredLeads.map((lead) => {
+            const statusOption = statusOptions.find(s => s.value === lead.status) || statusOptions[0];
+            return (
+              <Card key={lead.id} className="lead-card">
+                <CardContent className="p-6">
+                  <div className="lead-header">
+                    <div>
+                      <h3 className="text-lg font-semibold text-slate-800">
+                        {lead.first_name} {lead.last_name}
+                      </h3>
+                      <div className="lead-contact">
+                        {lead.email && (
+                          <div className="contact-item">
+                            <Mail className="w-4 h-4" />
+                            <span>{lead.email}</span>
+                          </div>
+                        )}
+                        {lead.phone && (
+                          <div className="contact-item">
+                            <Phone className="w-4 h-4" />
+                            <span>{lead.phone}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="lead-actions">
+                      <Button variant="outline" size="sm" onClick={() => handleEdit(lead)}>
+                        <Edit className="w-4 h-4" />
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => handleDelete(lead.id)}>
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="lead-details">
+                    <Select
+                      value={lead.status}
+                      onValueChange={(value) => handleStatusUpdate(lead.id, value)}
+                    >
+                      <SelectTrigger className="status-select">
+                        <Badge className={statusOption.color}>
+                          {statusOption.label}
+                        </Badge>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {statusOptions.map(status => (
+                          <SelectItem key={status.value} value={status.value}>
+                            {status.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    {(lead.budget_min || lead.budget_max) && (
+                      <div className="budget-info">
+                        <DollarSign className="w-4 h-4" />
+                        <span>
+                          ${lead.budget_min?.toLocaleString() || '0'} - ${lead.budget_max?.toLocaleString() || 'No max'}
+                        </span>
+                      </div>
+                    )}
+
+                    {lead.preferred_location && (
+                      <div className="location-info">
+                        <MapPin className="w-4 h-4" />
+                        <span>{lead.preferred_location}</span>
+                      </div>
+                    )}
+
+                    {lead.property_type && (
+                      <Badge variant="outline">
+                        {propertyTypes.find(t => t.value === lead.property_type)?.label || lead.property_type}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {lead.notes && (
+                    <div className="lead-notes">
+                      <p className="text-sm text-slate-600">{lead.notes}</p>
+                    </div>
+                  )}
+
+                  <div className="lead-footer">
+                    <span className="text-xs text-slate-500">
+                      Added {new Date(lead.created_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })
+        )}
+      </div>
+
+      {/* Add/Edit Lead Dialog */}
+      <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
+        <DialogContent className="lead-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {editingLead ? 'Edit Lead' : 'Add New Lead'}
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="lead-form">
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="first_name">First Name *</Label>
+                <Input
+                  id="first_name"
+                  value={formData.first_name}
+                  onChange={(e) => setFormData({...formData, first_name: e.target.value})}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="last_name">Last Name *</Label>
+                <Input
+                  id="last_name"
+                  value={formData.last_name}
+                  onChange={(e) => setFormData({...formData, last_name: e.target.value})}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({...formData, email: e.target.value})}
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="phone">Phone</Label>
+                <Input
+                  id="phone"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                />
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="budget_min">Budget Min</Label>
+                <Input
+                  id="budget_min"
+                  type="number"
+                  value={formData.budget_min}
+                  onChange={(e) => setFormData({...formData, budget_min: e.target.value})}
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="budget_max">Budget Max</Label>
+                <Input
+                  id="budget_max"
+                  type="number"
+                  value={formData.budget_max}
+                  onChange={(e) => setFormData({...formData, budget_max: e.target.value})}
+                />
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="preferred_location">Preferred Location</Label>
+                <Input
+                  id="preferred_location"
+                  value={formData.preferred_location}
+                  onChange={(e) => setFormData({...formData, preferred_location: e.target.value})}
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="property_type">Property Type</Label>
+                <Select 
+                  value={formData.property_type} 
+                  onValueChange={(value) => setFormData({...formData, property_type: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select property type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {propertyTypes.map(type => (
+                      <SelectItem key={type.value} value={type.value}>
+                        {type.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea
+                id="notes"
+                value={formData.notes}
+                onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                placeholder="Additional notes about this lead..."
+                rows={3}
+              />
+            </div>
+
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={() => setShowAddForm(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                {editingLead ? 'Update Lead' : 'Add Lead'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
 export default App;
