@@ -1297,6 +1297,13 @@ const App = () => {
                   </Layout>
                 </ProtectedRoute>
               } />
+              <Route path="/documents" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <DocumentsPage />
+                  </Layout>
+                </ProtectedRoute>
+              } />
               <Route path="/reports" element={
                 <ProtectedRoute>
                   <Layout>
