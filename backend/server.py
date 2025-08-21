@@ -812,6 +812,191 @@ async def get_agent_commission_settings(
     
     return AgentCommissionSettings(**settings)
 
+# Email Communication Endpoints
+@api_router.post("/emails", response_model=EmailMessage)
+async def send_email(email_data: EmailCreate, current_user: User = Depends(get_current_user)):
+    """Send an email and store in database"""
+    
+    # Create or find email thread
+    thread_id = None
+    subject = email_data.subject
+    
+    # Check if this is a reply (contains "Re:" in subject)
+    if subject.startswith("Re:"):
+        # Try to find existing thread with similar subject
+        original_subject = subject[3:].strip()
+        existing_thread = await db.email_threads.find_one({
+            "subject": {"$regex": original_subject, "$options": "i"}
+        })
+        if existing_thread:
+            thread_id = existing_thread["id"]
+    
+    # Create new thread if none found
+    if not thread_id:
+        email_thread = EmailThread(
+            subject=subject,
+            participants=[current_user.email] + email_data.recipient_emails,
+            lead_id=email_data.lead_id,
+            property_id=email_data.property_id,
+            deal_id=email_data.deal_id
+        )
+        await db.email_threads.insert_one(email_thread.dict())
+        thread_id = email_thread.id
+    
+    # Create email message
+    email_message = EmailMessage(
+        thread_id=thread_id,
+        sender_email=current_user.email,
+        recipient_emails=email_data.recipient_emails,
+        cc_emails=email_data.cc_emails or [],
+        subject=subject,
+        body=email_data.body,
+        html_body=email_data.html_body,
+        agent_id=current_user.id,
+        email_type="outbound",
+        is_sent=True,  # For demo purposes, assume email is sent
+        sent_at=datetime.now(timezone.utc)
+    )
+    
+    await db.email_messages.insert_one(email_message.dict())
+    
+    # Update thread timestamp
+    await db.email_threads.update_one(
+        {"id": thread_id},
+        {"$set": {"updated_at": datetime.now(timezone.utc)}}
+    )
+    
+    return email_message
+
+@api_router.get("/emails", response_model=List[EmailMessage])
+async def get_emails(
+    skip: int = 0,
+    limit: int = 50,
+    email_type: Optional[str] = None,
+    lead_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get emails for current user"""
+    query = {"agent_id": current_user.id}
+    
+    if email_type:
+        query["email_type"] = email_type
+    
+    if lead_id:
+        # Find thread associated with lead
+        threads = await db.email_threads.find({"lead_id": lead_id}).to_list(None)
+        thread_ids = [t["id"] for t in threads]
+        if thread_ids:
+            query["thread_id"] = {"$in": thread_ids}
+        else:
+            return []  # No emails for this lead
+    
+    emails = await db.email_messages.find(query).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    return [EmailMessage(**email) for email in emails]
+
+@api_router.get("/emails/threads", response_model=List[EmailThread])
+async def get_email_threads(
+    skip: int = 0,
+    limit: int = 20,
+    current_user: User = Depends(get_current_user)
+):
+    """Get email threads for current user"""
+    query = {"participants": current_user.email}
+    threads = await db.email_threads.find(query).sort("updated_at", -1).skip(skip).limit(limit).to_list(limit)
+    return [EmailThread(**thread) for thread in threads]
+
+@api_router.put("/emails/{email_id}/read")
+async def mark_email_read(email_id: str, current_user: User = Depends(get_current_user)):
+    """Mark email as read"""
+    email = await db.email_messages.find_one({"id": email_id, "agent_id": current_user.id})
+    if not email:
+        raise HTTPException(status_code=404, detail="Email not found")
+    
+    await db.email_messages.update_one(
+        {"id": email_id},
+        {"$set": {"is_read": True, "read_at": datetime.now(timezone.utc)}}
+    )
+    return {"message": "Email marked as read"}
+
+# Call Log Endpoints
+@api_router.post("/calls", response_model=CallLog)
+async def create_call_log(call_data: CallLogCreate, current_user: User = Depends(get_current_user)):
+    """Create a new call log entry"""
+    call_log = CallLog(
+        agent_id=current_user.id,
+        **call_data.dict()
+    )
+    await db.call_logs.insert_one(call_log.dict())
+    return call_log
+
+@api_router.get("/calls", response_model=List[CallLog])
+async def get_call_logs(
+    skip: int = 0,
+    limit: int = 50,
+    call_type: Optional[str] = None,
+    lead_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get call logs for current user"""
+    query = {"agent_id": current_user.id}
+    
+    if call_type:
+        query["call_type"] = call_type
+    
+    if lead_id:
+        query["lead_id"] = lead_id
+    
+    calls = await db.call_logs.find(query).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    return [CallLog(**call) for call in calls]
+
+@api_router.put("/calls/{call_id}", response_model=CallLog)
+async def update_call_log(call_id: str, call_data: CallLogCreate, current_user: User = Depends(get_current_user)):
+    """Update call log entry"""
+    call = await db.call_logs.find_one({"id": call_id, "agent_id": current_user.id})
+    if not call:
+        raise HTTPException(status_code=404, detail="Call log not found")
+    
+    update_data = call_data.dict()
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    await db.call_logs.update_one({"id": call_id}, {"$set": update_data})
+    updated_call = await db.call_logs.find_one({"id": call_id})
+    return CallLog(**updated_call)
+
+@api_router.get("/communications/stats")
+async def get_communication_stats(current_user: User = Depends(get_current_user)):
+    """Get communication statistics for dashboard"""
+    query = {"agent_id": current_user.id}
+    
+    # Email stats
+    total_emails = await db.email_messages.count_documents(query)
+    sent_emails = await db.email_messages.count_documents({**query, "is_sent": True})
+    unread_emails = await db.email_messages.count_documents({**query, "is_read": False, "email_type": "inbound"})
+    
+    # Call stats  
+    total_calls = await db.call_logs.count_documents(query)
+    outbound_calls = await db.call_logs.count_documents({**query, "call_type": "outbound"})
+    missed_calls = await db.call_logs.count_documents({**query, "outcome": "no_answer"})
+    
+    # Recent activity
+    recent_emails = await db.email_messages.find(query).sort("created_at", -1).limit(5).to_list(5)
+    recent_calls = await db.call_logs.find(query).sort("created_at", -1).limit(5).to_list(5)
+    
+    return {
+        "email_stats": {
+            "total": total_emails,
+            "sent": sent_emails,
+            "unread": unread_emails
+        },
+        "call_stats": {
+            "total": total_calls,
+            "outbound": outbound_calls,
+            "missed": missed_calls
+        },
+        "recent_emails": [EmailMessage(**email) for email in recent_emails],
+        "recent_calls": [CallLog(**call) for call in recent_calls]
+    }
+
 # Dashboard stats with enhanced data
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
