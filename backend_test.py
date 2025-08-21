@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+
+import requests
+import sys
+import json
+from datetime import datetime
+
+class RichMenDreamCRMTester:
+    def __init__(self, base_url="https://propertycrm.preview.emergentagent.com"):
+        self.base_url = base_url
+        self.api_url = f"{base_url}/api"
+        self.token = None
+        self.headers = {'Content-Type': 'application/json'}
+        self.tests_run = 0
+        self.tests_passed = 0
+        self.created_leads = []
+
+    def log_test(self, name, success, details=""):
+        """Log test results"""
+        self.tests_run += 1
+        if success:
+            self.tests_passed += 1
+            print(f"✅ {name} - PASSED {details}")
+        else:
+            print(f"❌ {name} - FAILED {details}")
+        return success
+
+    def make_request(self, method, endpoint, data=None, expected_status=200):
+        """Make HTTP request with error handling"""
+        url = f"{self.api_url}/{endpoint}"
+        headers = self.headers.copy()
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+
+        try:
+            if method == 'GET':
+                response = requests.get(url, headers=headers)
+            elif method == 'POST':
+                response = requests.post(url, json=data, headers=headers)
+            elif method == 'PUT':
+                response = requests.put(url, json=data, headers=headers)
+            elif method == 'DELETE':
+                response = requests.delete(url, headers=headers)
+            
+            success = response.status_code == expected_status
+            return success, response
+        except Exception as e:
+            print(f"Request error: {str(e)}")
+            return False, None
+
+    def test_auth_login(self):
+        """Test user authentication"""
+        print("\n🔐 Testing Authentication...")
+        
+        # Test login with demo credentials
+        success, response = self.make_request(
+            'POST', 
+            'auth/login', 
+            {"email": "admin@demo.com", "password": "demo123"}
+        )
+        
+        if success and response:
+            try:
+                data = response.json()
+                if 'access_token' in data:
+                    self.token = data['access_token']
+                    self.headers['Authorization'] = f'Bearer {self.token}'
+                    return self.log_test("Login", True, f"- Token received")
+                else:
+                    return self.log_test("Login", False, "- No token in response")
+            except:
+                return self.log_test("Login", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Login", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_auth_me(self):
+        """Test getting current user info"""
+        success, response = self.make_request('GET', 'auth/me')
+        
+        if success and response:
+            try:
+                user_data = response.json()
+                return self.log_test("Get User Info", True, f"- User: {user_data.get('name', 'Unknown')}")
+            except:
+                return self.log_test("Get User Info", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get User Info", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_create_lead(self, lead_data):
+        """Test creating a new lead"""
+        success, response = self.make_request('POST', 'leads', lead_data, 200)
+        
+        if success and response:
+            try:
+                created_lead = response.json()
+                if 'id' in created_lead:
+                    self.created_leads.append(created_lead['id'])
+                    return self.log_test(
+                        f"Create Lead ({lead_data['first_name']} {lead_data['last_name']})", 
+                        True, 
+                        f"- ID: {created_lead['id']}"
+                    ), created_lead
+                else:
+                    return self.log_test("Create Lead", False, "- No ID in response"), None
+            except:
+                return self.log_test("Create Lead", False, "- Invalid JSON response"), None
+        else:
+            return self.log_test("Create Lead", False, f"- Status: {response.status_code if response else 'No response'}"), None
+
+    def test_get_leads(self):
+        """Test getting all leads"""
+        success, response = self.make_request('GET', 'leads')
+        
+        if success and response:
+            try:
+                leads = response.json()
+                return self.log_test("Get All Leads", True, f"- Found {len(leads)} leads")
+            except:
+                return self.log_test("Get All Leads", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get All Leads", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_get_lead_by_id(self, lead_id):
+        """Test getting a specific lead by ID"""
+        success, response = self.make_request('GET', f'leads/{lead_id}')
+        
+        if success and response:
+            try:
+                lead = response.json()
+                return self.log_test("Get Lead by ID", True, f"- Lead: {lead.get('first_name', '')} {lead.get('last_name', '')}")
+            except:
+                return self.log_test("Get Lead by ID", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Lead by ID", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_update_lead(self, lead_id, update_data):
+        """Test updating a lead"""
+        success, response = self.make_request('PUT', f'leads/{lead_id}', update_data)
+        
+        if success and response:
+            try:
+                updated_lead = response.json()
+                return self.log_test("Update Lead", True, f"- Status updated to: {updated_lead.get('status', 'unknown')}")
+            except:
+                return self.log_test("Update Lead", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Update Lead", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_dashboard_stats(self):
+        """Test dashboard statistics"""
+        success, response = self.make_request('GET', 'dashboard/stats')
+        
+        if success and response:
+            try:
+                stats = response.json()
+                return self.log_test("Dashboard Stats", True, f"- Total leads: {stats.get('total_leads', 0)}")
+            except:
+                return self.log_test("Dashboard Stats", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Dashboard Stats", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def run_comprehensive_test(self):
+        """Run all backend tests"""
+        print("🚀 Starting Rich Men Dream CRM Backend Tests")
+        print("=" * 60)
+        
+        # Test authentication
+        if not self.test_auth_login():
+            print("❌ Authentication failed - stopping tests")
+            return False
+        
+        self.test_auth_me()
+        
+        print("\n📊 Testing Lead Management APIs...")
+        
+        # Test dashboard stats (before adding leads)
+        self.test_dashboard_stats()
+        
+        # Test getting leads (should be empty initially)
+        self.test_get_leads()
+        
+        # Test creating leads with the exact data from the test request
+        test_leads = [
+            {
+                "first_name": "John",
+                "last_name": "Smith",
+                "email": "john.smith@email.com",
+                "phone": "+1-555-0123",
+                "budget_min": 500000,
+                "budget_max": 750000,
+                "preferred_location": "Manhattan, NY",
+                "property_type": "apartment",
+                "notes": "Looking for luxury 2-bedroom apartment with city views"
+            },
+            {
+                "first_name": "Jane",
+                "last_name": "Doe",
+                "email": "jane@email.com",
+                "phone": "+1-555-0124",
+                "budget_min": 300000,
+                "budget_max": 500000,
+                "preferred_location": "Brooklyn, NY",
+                "property_type": "house",
+                "notes": "Looking for House in Brooklyn"
+            },
+            {
+                "first_name": "Mike",
+                "last_name": "Johnson",
+                "email": "mike@email.com",
+                "phone": "+1-555-0125",
+                "budget_min": 1000000,
+                "budget_max": None,
+                "preferred_location": "Midtown, NY",
+                "property_type": "condo",
+                "notes": "Looking for Condo in Midtown"
+            }
+        ]
+        
+        created_lead_id = None
+        for lead_data in test_leads:
+            success, created_lead = self.test_create_lead(lead_data)
+            if success and created_lead and not created_lead_id:
+                created_lead_id = created_lead['id']
+        
+        # Test getting leads after creation
+        self.test_get_leads()
+        
+        # Test getting specific lead
+        if created_lead_id:
+            self.test_get_lead_by_id(created_lead_id)
+            
+            # Test updating lead status
+            self.test_update_lead(created_lead_id, {"status": "contacted"})
+        
+        # Test dashboard stats after adding leads
+        self.test_dashboard_stats()
+        
+        # Print final results
+        print("\n" + "=" * 60)
+        print(f"📊 Test Results: {self.tests_passed}/{self.tests_run} tests passed")
+        
+        if self.tests_passed == self.tests_run:
+            print("🎉 All backend tests PASSED!")
+            return True
+        else:
+            print(f"⚠️  {self.tests_run - self.tests_passed} tests FAILED")
+            return False
+
+def main():
+    tester = RichMenDreamCRMTester()
+    success = tester.run_comprehensive_test()
+    return 0 if success else 1
+
+if __name__ == "__main__":
+    sys.exit(main())
