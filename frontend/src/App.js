@@ -33,7 +33,8 @@ import {
   FileText, UserPlus, Calendar as Cal, TrendingDown,
   Building2, Handshake, PhoneCall, MessageSquare,
   Camera, Upload, X, Heart, Share, Bed, Bath,
-  Square, Calendar as CalIcon, Tag, Info, ExternalLink
+  Square, Calendar as CalIcon, Tag, Info, ExternalLink,
+  Trophy, Award, Banknote
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
