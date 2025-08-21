@@ -269,6 +269,7 @@ const Layout = ({ children }) => {
     { name: 'Properties', href: '/properties', icon: Building },
     { name: 'Viewings', href: '/viewings', icon: CalendarIcon },
     { name: 'Sales Pipeline', href: '/pipeline', icon: TrendingUp },
+    { name: 'Commission', href: '/commission', icon: DollarSign },
     { name: 'Reports', href: '/reports', icon: BarChart3 },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
