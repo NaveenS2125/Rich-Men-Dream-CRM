@@ -308,6 +308,71 @@ class CommissionPayment(BaseModel):
     notes: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+# Email Communication Models
+class EmailThread(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    subject: str
+    participants: List[str]  # Email addresses
+    lead_id: Optional[str] = None
+    property_id: Optional[str] = None
+    deal_id: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class EmailMessage(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    thread_id: str
+    sender_email: str
+    recipient_emails: List[str]
+    cc_emails: Optional[List[str]] = []
+    bcc_emails: Optional[List[str]] = []
+    subject: str
+    body: str
+    html_body: Optional[str] = None
+    is_sent: bool = False
+    is_read: bool = False
+    sent_at: Optional[datetime] = None
+    read_at: Optional[datetime] = None
+    agent_id: str  # Who sent/received the email
+    attachments: Optional[List[str]] = []  # File paths or IDs
+    email_type: str = "outbound"  # outbound, inbound, draft
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class EmailCreate(BaseModel):
+    recipient_emails: List[str]
+    cc_emails: Optional[List[str]] = []
+    subject: str
+    body: str
+    html_body: Optional[str] = None
+    lead_id: Optional[str] = None
+    property_id: Optional[str] = None
+    deal_id: Optional[str] = None
+
+class CallLog(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent_id: str
+    contact_phone: str
+    contact_name: Optional[str] = None
+    lead_id: Optional[str] = None
+    call_type: str = "outbound"  # outbound, inbound, missed
+    duration_minutes: Optional[int] = None
+    notes: Optional[str] = None
+    outcome: str = "completed"  # completed, no_answer, busy, voicemail
+    scheduled_follow_up: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class CallLogCreate(BaseModel):
+    contact_phone: str
+    contact_name: Optional[str] = None
+    lead_id: Optional[str] = None
+    call_type: str = "outbound"
+    duration_minutes: Optional[int] = None
+    notes: Optional[str] = None
+    outcome: str = "completed"
+    scheduled_follow_up: Optional[datetime] = None
+
 # Auth routes
 @api_router.post("/auth/register", response_model=User)
 async def register(user_data: UserCreate):
