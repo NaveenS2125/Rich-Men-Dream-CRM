@@ -323,6 +323,144 @@ class RichMenDreamCRMTester:
         else:
             return self.log_test("Update Viewing", False, f"- Status: {response.status_code if response else 'No response'}")
 
+    def test_create_deal(self, deal_data):
+        """Test creating a new deal"""
+        success, response = self.make_request('POST', 'deals', deal_data, 200)
+        
+        if success and response:
+            try:
+                created_deal = response.json()
+                if 'id' in created_deal:
+                    return self.log_test(
+                        f"Create Deal (${deal_data['value']:,.0f})", 
+                        True, 
+                        f"- ID: {created_deal['id']}"
+                    ), created_deal
+                else:
+                    return self.log_test("Create Deal", False, "- No ID in response"), None
+            except:
+                return self.log_test("Create Deal", False, "- Invalid JSON response"), None
+        else:
+            return self.log_test("Create Deal", False, f"- Status: {response.status_code if response else 'No response'}"), None
+
+    def test_get_deals(self):
+        """Test getting all deals"""
+        success, response = self.make_request('GET', 'deals')
+        
+        if success and response:
+            try:
+                deals = response.json()
+                return self.log_test("Get All Deals", True, f"- Found {len(deals)} deals")
+            except:
+                return self.log_test("Get All Deals", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get All Deals", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_update_deal(self, deal_id, update_data):
+        """Test updating a deal"""
+        success, response = self.make_request('PUT', f'deals/{deal_id}', update_data)
+        
+        if success and response:
+            try:
+                updated_deal = response.json()
+                return self.log_test("Update Deal", True, f"- Stage updated to: {updated_deal.get('stage', 'unknown')}")
+            except:
+                return self.log_test("Update Deal", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Update Deal", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_commission_stats(self):
+        """Test commission statistics endpoint"""
+        success, response = self.make_request('GET', 'commissions/stats')
+        
+        if success and response:
+            try:
+                stats = response.json()
+                required_fields = ['total_commission', 'total_pending', 'total_paid', 'agent_stats', 'monthly_data']
+                missing_fields = [field for field in required_fields if field not in stats]
+                
+                if not missing_fields:
+                    return self.log_test("Commission Stats", True, 
+                        f"- Total: ${stats.get('total_commission', 0):,.2f}, "
+                        f"Pending: ${stats.get('total_pending', 0):,.2f}, "
+                        f"Paid: ${stats.get('total_paid', 0):,.2f}")
+                else:
+                    return self.log_test("Commission Stats", False, f"- Missing fields: {missing_fields}")
+            except:
+                return self.log_test("Commission Stats", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Commission Stats", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_agent_commissions(self, agent_id, status=None):
+        """Test getting agent commission records"""
+        endpoint = f'commissions/agent/{agent_id}'
+        if status:
+            endpoint += f'?status={status}'
+            
+        success, response = self.make_request('GET', endpoint)
+        
+        if success and response:
+            try:
+                commissions = response.json()
+                status_filter = f" (status: {status})" if status else ""
+                return self.log_test(f"Agent Commissions{status_filter}", True, 
+                    f"- Found {len(commissions)} commission records")
+            except:
+                return self.log_test("Agent Commissions", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Agent Commissions", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_mark_commission_paid(self, commission_id):
+        """Test marking commission as paid (admin only)"""
+        success, response = self.make_request('PUT', f'commissions/{commission_id}/pay')
+        
+        if success and response:
+            try:
+                updated_commission = response.json()
+                return self.log_test("Mark Commission Paid", True, 
+                    f"- Status: {updated_commission.get('status', 'unknown')}")
+            except:
+                return self.log_test("Mark Commission Paid", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Mark Commission Paid", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_commission_settings(self, agent_id):
+        """Test getting agent commission settings"""
+        success, response = self.make_request('GET', f'commissions/settings/{agent_id}')
+        
+        if success and response:
+            try:
+                settings = response.json()
+                return self.log_test("Commission Settings", True, 
+                    f"- Default rate: {settings.get('default_rate', 0)*100:.1f}%")
+            except:
+                return self.log_test("Commission Settings", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Commission Settings", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_agent_login(self, email, password):
+        """Test agent login for role-based testing"""
+        success, response = self.make_request(
+            'POST', 
+            'auth/login', 
+            {"email": email, "password": password}
+        )
+        
+        if success and response:
+            try:
+                data = response.json()
+                if 'access_token' in data:
+                    return data['access_token']
+                else:
+                    self.log_test("Agent Login", False, "- No token in response")
+                    return None
+            except:
+                self.log_test("Agent Login", False, "- Invalid JSON response")
+                return None
+        else:
+            self.log_test("Agent Login", False, f"- Status: {response.status_code if response else 'No response'}")
+            return None
+
     def run_comprehensive_test(self):
         """Run all backend tests"""
         print("🚀 Starting Rich Men Dream CRM Backend Tests")
