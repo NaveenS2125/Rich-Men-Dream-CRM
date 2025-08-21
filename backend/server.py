@@ -276,6 +276,38 @@ class DealUpdate(BaseModel):
     commission_rate: Optional[float] = None
     notes: Optional[str] = None
 
+# Commission Models
+class CommissionRecord(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    deal_id: str
+    agent_id: str
+    amount: float
+    rate: float
+    deal_value: float
+    status: str = "pending"  # pending, paid, cancelled
+    paid_date: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AgentCommissionSettings(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent_id: str
+    default_rate: float = 0.03
+    property_type_rates: Dict[str, float] = {}  # Custom rates per property type
+    tier_thresholds: Dict[str, float] = {}  # Commission tiers based on performance
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class CommissionPayment(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent_id: str
+    commission_records: List[str]  # List of commission record IDs
+    total_amount: float
+    payment_date: datetime
+    payment_method: str = "bank_transfer"
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 # Auth routes
 @api_router.post("/auth/register", response_model=User)
 async def register(user_data: UserCreate):
