@@ -1260,11 +1260,7 @@ const App = () => {
               <Route path="/properties" element={
                 <ProtectedRoute>
                   <Layout>
-                    <div className="page-placeholder">
-                      <Building className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-                      <h2 className="text-2xl font-bold mb-2">Property Management</h2>
-                      <p className="text-muted-foreground">Property management features coming next...</p>
-                    </div>
+                    <PropertiesPage />
                   </Layout>
                 </ProtectedRoute>
               } />
