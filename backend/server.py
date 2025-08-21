@@ -458,6 +458,78 @@ class DocumentShare(BaseModel):
     created_by: str  # agent_id
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+# Agent Tracking & Performance Analytics Models
+class AgentActivity(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent_id: str
+    activity_type: str  # lead_created, lead_updated, property_added, email_sent, call_made, deal_closed, etc.
+    entity_type: str  # lead, property, deal, email, call, etc.
+    entity_id: str  # ID of the related entity
+    description: str
+    metadata: Dict[str, Any] = {}  # Additional context data
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AgentPerformanceMetrics(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent_id: str
+    period_start: datetime
+    period_end: datetime
+    
+    # Lead metrics
+    leads_created: int = 0
+    leads_converted: int = 0
+    conversion_rate: float = 0.0
+    
+    # Communication metrics
+    emails_sent: int = 0
+    calls_made: int = 0
+    meetings_scheduled: int = 0
+    
+    # Sales metrics
+    deals_closed: int = 0
+    deals_lost: int = 0
+    total_sales_value: float = 0.0
+    average_deal_value: float = 0.0
+    
+    # Commission metrics
+    total_commission: float = 0.0
+    commission_pending: float = 0.0
+    commission_paid: float = 0.0
+    
+    # Activity metrics
+    properties_added: int = 0
+    documents_uploaded: int = 0
+    viewings_scheduled: int = 0
+    
+    # Performance scores (0-100)
+    activity_score: float = 0.0
+    conversion_score: float = 0.0
+    communication_score: float = 0.0
+    overall_score: float = 0.0
+    
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AgentGoal(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent_id: str
+    goal_type: str  # sales_target, leads_target, calls_target, etc.
+    target_value: float
+    current_value: float = 0.0
+    period_start: datetime
+    period_end: datetime
+    status: str = "active"  # active, completed, failed, paused
+    description: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AgentRanking(BaseModel):
+    agent_id: str
+    agent_name: str
+    rank: int
+    score: float
+    metrics: Dict[str, Any]
+
 # Auth routes
 @api_router.post("/auth/register", response_model=User)
 async def register(user_data: UserCreate):
