@@ -2589,4 +2589,516 @@ const ViewingsPage = () => {
   );
 };
 
+// Sales Pipeline Component
+const SalesPipelinePage = () => {
+  const [deals, setDeals] = useState([]);
+  const [leads, setLeads] = useState([]);
+  const [properties, setProperties] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingDeal, setEditingDeal] = useState(null);
+  const [draggedDeal, setDraggedDeal] = useState(null);
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [formData, setFormData] = useState({
+    lead_id: '',
+    property_id: '',
+    agent_id: '',
+    value: '',
+    commission_rate: '3',
+    notes: ''
+  });
+
+  const dealStages = [
+    { 
+      value: 'prospect', 
+      label: 'Prospect', 
+      color: 'bg-gray-100 border-gray-300',
+      textColor: 'text-gray-800',
+      description: 'Initial interest'
+    },
+    { 
+      value: 'qualified', 
+      label: 'Qualified', 
+      color: 'bg-blue-100 border-blue-300',
+      textColor: 'text-blue-800',
+      description: 'Pre-approved lead'
+    },
+    { 
+      value: 'proposal', 
+      label: 'Proposal', 
+      color: 'bg-yellow-100 border-yellow-300',
+      textColor: 'text-yellow-800',
+      description: 'Offer submitted'
+    },
+    { 
+      value: 'negotiation', 
+      label: 'Negotiation', 
+      color: 'bg-orange-100 border-orange-300',
+      textColor: 'text-orange-800',
+      description: 'Terms being discussed'
+    },
+    { 
+      value: 'closed_won', 
+      label: 'Closed Won', 
+      color: 'bg-green-100 border-green-300',
+      textColor: 'text-green-800',
+      description: 'Deal successful'
+    },
+    { 
+      value: 'closed_lost', 
+      label: 'Closed Lost', 
+      color: 'bg-red-100 border-red-300',
+      textColor: 'text-red-800',
+      description: 'Deal unsuccessful'
+    }
+  ];
+
+  const fetchDeals = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/deals`);
+      setDeals(response.data);
+    } catch (error) {
+      toast({
+        title: "Error loading deals",
+        description: "Failed to fetch deals data",
+        variant: "destructive",
+      });
+    }
+    setLoading(false);
+  };
+
+  const fetchLeads = async () => {
+    try {
+      const response = await axios.get(`${API}/leads`);
+      setLeads(response.data);
+    } catch (error) {
+      console.error('Error fetching leads:', error);
+    }
+  };
+
+  const fetchProperties = async () => {
+    try {
+      const response = await axios.get(`${API}/properties`);
+      setProperties(response.data);
+    } catch (error) {
+      console.error('Error fetching properties:', error);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const dealData = {
+        lead_id: formData.lead_id,
+        property_id: formData.property_id,
+        agent_id: formData.agent_id || user.id,
+        value: parseFloat(formData.value),
+        commission_rate: parseFloat(formData.commission_rate) / 100,
+        notes: formData.notes
+      };
+
+      if (editingDeal) {
+        await axios.put(`${API}/deals/${editingDeal.id}`, dealData);
+        toast({
+          title: "Deal updated",
+          description: "Deal has been updated successfully",
+        });
+      } else {
+        await axios.post(`${API}/deals`, dealData);
+        toast({
+          title: "Deal created",
+          description: "New deal has been added to the pipeline",
+        });
+      }
+
+      resetForm();
+      fetchDeals();
+    } catch (error) {
+      toast({
+        title: editingDeal ? "Error updating deal" : "Error creating deal",
+        description: error.response?.data?.detail || "Something went wrong",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      lead_id: '',
+      property_id: '',
+      agent_id: '',
+      value: '',
+      commission_rate: '3',
+      notes: ''
+    });
+    setShowAddForm(false);
+    setEditingDeal(null);
+  };
+
+  const handleEdit = (deal) => {
+    setEditingDeal(deal);
+    setFormData({
+      lead_id: deal.lead_id || '',
+      property_id: deal.property_id || '',
+      agent_id: deal.agent_id || '',
+      value: deal.value || '',
+      commission_rate: ((deal.commission_rate || 0.03) * 100).toString(),
+      notes: deal.notes || ''
+    });
+    setShowAddForm(true);
+  };
+
+  const handleDelete = async (dealId) => {
+    if (!window.confirm('Are you sure you want to delete this deal?')) return;
+    
+    try {
+      await axios.delete(`${API}/deals/${dealId}`);
+      toast({
+        title: "Deal deleted",
+        description: "Deal has been removed from the pipeline",
+      });
+      fetchDeals();
+    } catch (error) {
+      toast({
+        title: "Error deleting deal",
+        description: "Failed to delete deal",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStageUpdate = async (dealId, newStage) => {
+    try {
+      await axios.put(`${API}/deals/${dealId}`, { stage: newStage });
+      toast({
+        title: "Deal moved",
+        description: `Deal moved to ${dealStages.find(s => s.value === newStage)?.label}`,
+      });
+      fetchDeals();
+    } catch (error) {
+      toast({
+        title: "Error moving deal",
+        description: "Failed to update deal stage",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const getLeadName = (leadId) => {
+    const lead = leads.find(l => l.id === leadId);
+    return lead ? `${lead.first_name} ${lead.last_name}` : 'Unknown Lead';
+  };
+
+  const getLeadEmail = (leadId) => {
+    const lead = leads.find(l => l.id === leadId);
+    return lead ? lead.email : '';
+  };
+
+  const getPropertyTitle = (propertyId) => {
+    const property = properties.find(p => p.id === propertyId);
+    return property ? property.title : 'Unknown Property';
+  };
+
+  const getPropertyAddress = (propertyId) => {
+    const property = properties.find(p => p.id === propertyId);
+    return property ? `${property.address}, ${property.city}` : '';
+  };
+
+  const getDealsForStage = (stage) => {
+    return deals.filter(deal => deal.stage === stage);
+  };
+
+  // Drag and Drop Handlers
+  const handleDragStart = (e, deal) => {
+    setDraggedDeal(deal);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleDrop = (e, stage) => {
+    e.preventDefault();
+    if (draggedDeal && draggedDeal.stage !== stage) {
+      handleStageUpdate(draggedDeal.id, stage);
+    }
+    setDraggedDeal(null);
+  };
+
+  // Calculate stage statistics
+  const getStageStats = () => {
+    return dealStages.map(stage => {
+      const stageDeals = getDealsForStage(stage.value);
+      const totalValue = stageDeals.reduce((sum, deal) => sum + (deal.value || 0), 0);
+      const avgDealSize = stageDeals.length > 0 ? totalValue / stageDeals.length : 0;
+      return {
+        ...stage,
+        count: stageDeals.length,
+        totalValue,
+        avgDealSize
+      };
+    });
+  };
+
+  useEffect(() => {
+    fetchDeals();
+    fetchLeads();
+    fetchProperties();
+  }, []);
+
+  if (loading) return <div className="loading">Loading sales pipeline...</div>;
+
+  const stageStats = getStageStats();
+  const totalPipelineValue = deals.reduce((sum, deal) => sum + (deal.value || 0), 0);
+  const totalCommission = deals
+    .filter(deal => deal.stage === 'closed_won')
+    .reduce((sum, deal) => sum + (deal.commission_amount || 0), 0);
+
+  return (
+    <div className="pipeline-page">
+      <div className="pipeline-header">
+        <div>
+          <h1 className="page-title">Sales Pipeline</h1>
+          <p className="page-subtitle">Track and manage your deals through the sales process</p>
+        </div>
+        <div className="pipeline-actions">
+          <div className="pipeline-stats-summary">
+            <div className="stat-item">
+              <span className="stat-value">${totalPipelineValue.toLocaleString()}</span>
+              <span className="stat-label">Pipeline Value</span>
+            </div>
+            <div className="stat-item">
+              <span className="stat-value">{deals.length}</span>
+              <span className="stat-label">Total Deals</span>
+            </div>
+            <div className="stat-item">
+              <span className="stat-value">${totalCommission.toLocaleString()}</span>
+              <span className="stat-label">Commission Earned</span>
+            </div>
+          </div>
+          <Button 
+            onClick={() => {
+              resetForm();
+              setShowAddForm(true);
+            }}
+            className="add-deal-btn"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Add Deal
+          </Button>
+        </div>
+      </div>
+
+      {/* Kanban Board */}
+      <div className="kanban-board">
+        {stageStats.map((stage) => {
+          const stageDeals = getDealsForStage(stage.value);
+          return (
+            <div 
+              key={stage.value} 
+              className={`kanban-column ${stage.color}`}
+              onDragOver={handleDragOver}
+              onDrop={(e) => handleDrop(e, stage.value)}
+            >
+              <div className="kanban-column-header">
+                <div className="column-title">
+                  <h3 className={`font-semibold ${stage.textColor}`}>{stage.label}</h3>
+                  <span className="deal-count">{stage.count}</span>
+                </div>
+                <div className="column-stats">
+                  <p className="text-sm text-muted-foreground">{stage.description}</p>
+                  <p className="text-sm font-medium">
+                    ${stage.totalValue.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              <div className="kanban-deals">
+                {stageDeals.length === 0 ? (
+                  <div className="empty-stage">
+                    <p className="text-muted-foreground text-center text-sm">No deals in this stage</p>
+                  </div>
+                ) : (
+                  stageDeals.map((deal) => (
+                    <div
+                      key={deal.id}
+                      className="deal-card"
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, deal)}
+                    >
+                      <div className="deal-header">
+                        <h4 className="deal-client">{getLeadName(deal.lead_id)}</h4>
+                        <div className="deal-actions">
+                          <Button variant="ghost" size="sm" onClick={() => handleEdit(deal)}>
+                            <Edit className="w-3 h-3" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => handleDelete(deal.id)}>
+                            <Trash2 className="w-3 h-3" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="deal-property">
+                        <Building2 className="w-4 h-4" />
+                        <div>
+                          <p className="font-medium">{getPropertyTitle(deal.property_id)}</p>
+                          <p className="text-xs text-muted-foreground">{getPropertyAddress(deal.property_id)}</p>
+                        </div>
+                      </div>
+
+                      <div className="deal-value">
+                        <DollarSign className="w-4 h-4" />
+                        <span className="font-bold">${deal.value?.toLocaleString() || '0'}</span>
+                      </div>
+
+                      {deal.commission_rate && (
+                        <div className="deal-commission">
+                          <Target className="w-4 h-4" />
+                          <span className="text-sm">
+                            {(deal.commission_rate * 100).toFixed(1)}% = ${(deal.value * deal.commission_rate).toLocaleString()}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="deal-contact">
+                        <Mail className="w-4 h-4" />
+                        <span className="text-sm">{getLeadEmail(deal.lead_id)}</span>
+                      </div>
+
+                      {deal.notes && (
+                        <div className="deal-notes">
+                          <p className="text-sm text-muted-foreground">{deal.notes}</p>
+                        </div>
+                      )}
+
+                      <div className="deal-footer">
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(deal.created_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add/Edit Deal Dialog */}
+      <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
+        <DialogContent className="deal-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {editingDeal ? 'Edit Deal' : 'Add New Deal'}
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="deal-form">
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="lead_id">Select Lead *</Label>
+                <Select 
+                  value={formData.lead_id} 
+                  onValueChange={(value) => setFormData({...formData, lead_id: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a lead" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {leads.map(lead => (
+                      <SelectItem key={lead.id} value={lead.id}>
+                        {lead.first_name} {lead.last_name} - {lead.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="form-group">
+                <Label htmlFor="property_id">Select Property *</Label>
+                <Select 
+                  value={formData.property_id} 
+                  onValueChange={(value) => setFormData({...formData, property_id: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a property" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {properties.map(property => (
+                      <SelectItem key={property.id} value={property.id}>
+                        {property.title} - ${property.price?.toLocaleString()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="value">Deal Value *</Label>
+                <Input
+                  id="value"
+                  type="number"
+                  value={formData.value}
+                  onChange={(e) => setFormData({...formData, value: e.target.value})}
+                  placeholder="750000"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="commission_rate">Commission Rate (%)</Label>
+                <Input
+                  id="commission_rate"
+                  type="number"
+                  step="0.1"
+                  value={formData.commission_rate}
+                  onChange={(e) => setFormData({...formData, commission_rate: e.target.value})}
+                  placeholder="3.0"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea
+                id="notes"
+                value={formData.notes}
+                onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                placeholder="Deal notes, negotiation details, etc..."
+                rows={3}
+              />
+            </div>
+
+            <div className="commission-preview">
+              {formData.value && formData.commission_rate && (
+                <div className="preview-info">
+                  <Target className="w-4 h-4" />
+                  <span>
+                    Estimated Commission: ${(parseFloat(formData.value || 0) * parseFloat(formData.commission_rate || 0) / 100).toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                {editingDeal ? 'Update Deal' : 'Add Deal'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
 export default App;
