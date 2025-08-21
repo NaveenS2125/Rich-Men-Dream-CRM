@@ -2621,6 +2621,496 @@ const ViewingsPage = () => {
   );
 };
 
+// Agent Tracking & Performance Analytics Component
+const AgentTrackingPage = () => {
+  const [agentPerformance, setAgentPerformance] = useState({});
+  const [agentRankings, setAgentRankings] = useState([]);
+  const [agentActivities, setAgentActivities] = useState([]);
+  const [analyticsOverview, setAnalyticsOverview] = useState({});
+  const [selectedAgent, setSelectedAgent] = useState('');
+  const [selectedPeriod, setSelectedPeriod] = useState(30);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const fetchAgentPerformance = async (agentId = null) => {
+    try {
+      const token = localStorage.getItem('token');
+      const targetAgent = agentId || (user.role === 'admin' ? selectedAgent : user.id);
+      
+      if (!targetAgent) return;
+      
+      const response = await axios.get(`${API}/agents/performance/${targetAgent}?period_days=${selectedPeriod}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setAgentPerformance(response.data);
+    } catch (error) {
+      console.error('Error fetching agent performance:', error);
+      toast({ title: "Error", description: "Failed to load agent performance" });
+    }
+  };
+
+  const fetchAgentRankings = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`${API}/agents/ranking?period_days=${selectedPeriod}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setAgentRankings(response.data);
+    } catch (error) {
+      console.error('Error fetching agent rankings:', error);
+      if (user.role !== 'admin') {
+        // Agents can't see rankings - that's expected
+        return;
+      }
+      toast({ title: "Error", description: "Failed to load agent rankings" });
+    }
+  };
+
+  const fetchAgentActivities = async (agentId = null) => {
+    try {
+      const token = localStorage.getItem('token');
+      const targetAgent = agentId || (user.role === 'admin' ? selectedAgent : user.id);
+      
+      if (!targetAgent) return;
+      
+      const response = await axios.get(`${API}/agents/activities/${targetAgent}?limit=20`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setAgentActivities(response.data);
+    } catch (error) {
+      console.error('Error fetching agent activities:', error);
+    }
+  };
+
+  const fetchAnalyticsOverview = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`${API}/agents/analytics/overview`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setAnalyticsOverview(response.data);
+    } catch (error) {
+      console.error('Error fetching analytics overview:', error);
+      if (user.role !== 'admin') {
+        // Agents can't see overview - that's expected
+        return;
+      }
+    }
+  };
+
+  useEffect(() => {
+    const loadData = async () => {
+      setLoading(true);
+      try {
+        if (user.role === 'admin') {
+          await Promise.all([
+            fetchAnalyticsOverview(),
+            fetchAgentRankings()
+          ]);
+          
+          if (selectedAgent) {
+            await Promise.all([
+              fetchAgentPerformance(selectedAgent),
+              fetchAgentActivities(selectedAgent)
+            ]);
+          }
+        } else {
+          // For agents, load their own data
+          await Promise.all([
+            fetchAgentPerformance(user.id),
+            fetchAgentActivities(user.id)
+          ]);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadData();
+  }, [selectedAgent, selectedPeriod, user]);
+
+  const formatCurrency = (amount) => new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD'
+  }).format(amount || 0);
+
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString();
+  };
+
+  const formatDateTime = (dateString) => {
+    return new Date(dateString).toLocaleString();
+  };
+
+  const getActivityIcon = (activityType) => {
+    switch (activityType) {
+      case 'lead_created': return User;
+      case 'email_sent': return Mail;
+      case 'call_made': return Phone;
+      case 'deal_closed': return DollarSign;
+      case 'property_added': return Home;
+      case 'document_uploaded': return FileText;
+      default: return Activity;
+    }
+  };
+
+  const getPerformanceColor = (score) => {
+    if (score >= 80) return 'text-green-600';
+    if (score >= 60) return 'text-yellow-600';
+    return 'text-red-600';
+  };
+
+  if (loading) return <div className="loading">Loading agent data...</div>;
+
+  return (
+    <div className="agent-tracking-page page-container">
+      <div className="page-header">
+        <div className="header-content">
+          <h1 className="page-title">Agent Tracking & Analytics</h1>
+          <p className="page-subtitle">Monitor agent performance and team analytics</p>
+        </div>
+        
+        <div className="header-filters">
+          <div className="filter-group">
+            <Label>Period</Label>
+            <Select value={selectedPeriod.toString()} onValueChange={(value) => setSelectedPeriod(parseInt(value))}>
+              <SelectTrigger className="period-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7">Last 7 days</SelectItem>
+                <SelectItem value="30">Last 30 days</SelectItem>
+                <SelectItem value="90">Last 90 days</SelectItem>
+                <SelectItem value="365">Last year</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          
+          {user.role === 'admin' && (
+            <div className="filter-group">
+              <Label>Select Agent</Label>
+              <Select value={selectedAgent} onValueChange={setSelectedAgent}>
+                <SelectTrigger className="agent-select">
+                  <SelectValue placeholder="Choose agent..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {agentRankings.map((agent) => (
+                    <SelectItem key={agent.agent_id} value={agent.agent_id}>
+                      {agent.agent_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Analytics Overview (Admin Only) */}
+      {user.role === 'admin' && analyticsOverview.total_agents && (
+        <div className="analytics-overview">
+          <h2 className="section-title">Team Overview</h2>
+          <div className="overview-stats">
+            <Card className="stat-card agents">
+              <CardHeader className="stat-header">
+                <CardTitle className="stat-title">
+                  <Users className="w-5 h-5" />
+                  Total Agents
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="stat-content">
+                <div className="stat-value">{analyticsOverview.total_agents}</div>
+                <p className="stat-label">Active team members</p>
+              </CardContent>
+            </Card>
+
+            <Card className="stat-card activities">
+              <CardHeader className="stat-header">
+                <CardTitle className="stat-title">
+                  <Activity className="w-5 h-5" />
+                  Recent Activities
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="stat-content">
+                <div className="stat-value">{analyticsOverview.recent_activities}</div>
+                <p className="stat-label">Last 24 hours</p>
+              </CardContent>
+            </Card>
+
+            <Card className="stat-card revenue">
+              <CardHeader className="stat-header">
+                <CardTitle className="stat-title">
+                  <DollarSign className="w-5 h-5" />
+                  Total Revenue
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="stat-content">
+                <div className="stat-value">{formatCurrency(analyticsOverview.team_metrics?.total_revenue)}</div>
+                <p className="stat-label">All time sales</p>
+              </CardContent>
+            </Card>
+
+            <Card className="stat-card top-agent">
+              <CardHeader className="stat-header">
+                <CardTitle className="stat-title">
+                  <Trophy className="w-5 h-5" />
+                  Top Performer
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="stat-content">
+                <div className="stat-value">{analyticsOverview.top_agent?.agent_name || 'N/A'}</div>
+                <p className="stat-label">Score: {analyticsOverview.top_agent?.score || 0}</p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* Agent Rankings (Admin Only) */}
+      {user.role === 'admin' && agentRankings.length > 0 && (
+        <Card className="rankings-card">
+          <CardHeader>
+            <CardTitle>Agent Performance Rankings</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Performance ranking for the last {selectedPeriod} days
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="rankings-list">
+              {agentRankings.map((agent, index) => (
+                <div key={agent.agent_id} className="ranking-item">
+                  <div className="rank-badge">
+                    {index === 0 && <Trophy className="w-4 h-4 text-yellow-500" />}
+                    {index === 1 && <Award className="w-4 h-4 text-gray-400" />}
+                    {index === 2 && <Award className="w-4 h-4 text-amber-600" />}
+                    <span className="rank-number">#{agent.rank}</span>
+                  </div>
+                  
+                  <div className="agent-info">
+                    <h4 className="agent-name">{agent.agent_name}</h4>
+                    <div className="agent-metrics">
+                      <span className="metric">
+                        {agent.metrics.deals_closed} deals
+                      </span>
+                      <span className="metric">
+                        {formatCurrency(agent.metrics.total_sales_value)}
+                      </span>
+                      <span className="metric">
+                        {agent.metrics.conversion_rate}% conversion
+                      </span>
+                    </div>
+                  </div>
+                  
+                  <div className="score-section">
+                    <div className={`score ${getPerformanceColor(agent.score)}`}>
+                      {agent.score.toFixed(1)}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelectedAgent(agent.agent_id)}
+                    >
+                      View Details
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Individual Agent Performance */}
+      {agentPerformance.agent_id && (
+        <>
+          <div className="performance-section">
+            <h2 className="section-title">
+              Performance Metrics 
+              {user.role === 'admin' && selectedAgent && (
+                <span className="text-muted-foreground"> - {agentRankings.find(a => a.agent_id === selectedAgent)?.agent_name}</span>
+              )}
+            </h2>
+            
+            {/* Performance Scores */}
+            <div className="performance-scores">
+              <Card className="score-card overall">
+                <CardHeader>
+                  <CardTitle>Overall Score</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className={`score-value ${getPerformanceColor(agentPerformance.overall_score)}`}>
+                    {agentPerformance.overall_score}
+                  </div>
+                  <div className="score-breakdown">
+                    <div className="score-item">
+                      <span>Activity</span>
+                      <span className={getPerformanceColor(agentPerformance.activity_score)}>
+                        {agentPerformance.activity_score}
+                      </span>
+                    </div>
+                    <div className="score-item">
+                      <span>Conversion</span>
+                      <span className={getPerformanceColor(agentPerformance.conversion_score)}>
+                        {agentPerformance.conversion_score}
+                      </span>
+                    </div>
+                    <div className="score-item">
+                      <span>Communication</span>
+                      <span className={getPerformanceColor(agentPerformance.communication_score)}>
+                        {agentPerformance.communication_score}
+                      </span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Detailed Metrics */}
+            <div className="metrics-grid">
+              <Card className="metric-card leads">
+                <CardHeader>
+                  <CardTitle>
+                    <User className="w-4 h-4" />
+                    Lead Performance
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="metric-row">
+                    <span>Leads Created</span>
+                    <span className="metric-value">{agentPerformance.leads_created}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Leads Converted</span>
+                    <span className="metric-value">{agentPerformance.leads_converted}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Conversion Rate</span>
+                    <span className="metric-value">{agentPerformance.conversion_rate}%</span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="metric-card communication">
+                <CardHeader>
+                  <CardTitle>
+                    <MessageSquare className="w-4 h-4" />
+                    Communication
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="metric-row">
+                    <span>Emails Sent</span>
+                    <span className="metric-value">{agentPerformance.emails_sent}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Calls Made</span>
+                    <span className="metric-value">{agentPerformance.calls_made}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Meetings Scheduled</span>
+                    <span className="metric-value">{agentPerformance.meetings_scheduled}</span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="metric-card sales">
+                <CardHeader>
+                  <CardTitle>
+                    <DollarSign className="w-4 h-4" />
+                    Sales Performance
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="metric-row">
+                    <span>Deals Closed</span>
+                    <span className="metric-value">{agentPerformance.deals_closed}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Total Sales</span>
+                    <span className="metric-value">{formatCurrency(agentPerformance.total_sales_value)}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Avg Deal Value</span>
+                    <span className="metric-value">{formatCurrency(agentPerformance.average_deal_value)}</span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="metric-card commission">
+                <CardHeader>
+                  <CardTitle>
+                    <Banknote className="w-4 h-4" />
+                    Commission
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="metric-row">
+                    <span>Total Earned</span>
+                    <span className="metric-value">{formatCurrency(agentPerformance.total_commission)}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Pending</span>
+                    <span className="metric-value">{formatCurrency(agentPerformance.commission_pending)}</span>
+                  </div>
+                  <div className="metric-row">
+                    <span>Paid</span>
+                    <span className="metric-value">{formatCurrency(agentPerformance.commission_paid)}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Recent Activities */}
+      {agentActivities.length > 0 && (
+        <Card className="activities-card">
+          <CardHeader>
+            <CardTitle>Recent Activities</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Latest agent activities and actions
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="activities-list">
+              {agentActivities.map((activity) => {
+                const ActivityIcon = getActivityIcon(activity.activity_type);
+                return (
+                  <div key={activity.id} className="activity-item">
+                    <div className="activity-icon">
+                      <ActivityIcon className="w-4 h-4" />
+                    </div>
+                    <div className="activity-content">
+                      <p className="activity-description">{activity.description}</p>
+                      <p className="activity-time">{formatDateTime(activity.created_at)}</p>
+                    </div>
+                    <div className="activity-type">
+                      <Badge variant="outline">
+                        {activity.activity_type.replace('_', ' ')}
+                      </Badge>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Empty State */}
+      {!loading && !agentPerformance.agent_id && user.role === 'admin' && !selectedAgent && (
+        <div className="empty-state">
+          <Users className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">Select an Agent</h3>
+          <p className="text-muted-foreground">Choose an agent from the dropdown to view their performance metrics and analytics.</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Documents Management Component
 const DocumentsPage = () => {
   const [documents, setDocuments] = useState([]);
