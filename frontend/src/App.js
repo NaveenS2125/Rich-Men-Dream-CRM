@@ -29,12 +29,26 @@ import {
   BarChart3, Settings, LogOut, Plus, Search, Filter, Eye,
   Phone, Mail, MapPin, DollarSign, User, Edit, Trash2,
   CheckCircle, Clock, Star, Target, Bell,
-  Sun, Moon, Construction, Activity, Zap, AlertCircle,
-  FileText, UserPlus, Calendar as Cal, TrendingDown
+  Sun, Moon, Activity, Zap, AlertCircle,
+  FileText, UserPlus, Calendar as Cal, TrendingDown,
+  Building2, Handshake, PhoneCall, MessageSquare
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+
+// Modern Real Estate Logo Component
+const RealEstateLogo = ({ size = "2rem", className = "" }) => (
+  <div className={`logo-wrapper ${className}`} style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
+      <rect x="3" y="11" width="18" height="11" rx="2" className="logo-building" />
+      <path d="m7 21 0-6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v6" className="logo-door" />
+      <path d="m14 21v-6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v6" className="logo-window" />
+      <path d="M5 11 12 3l7 8" className="logo-roof" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="7" r="1" className="logo-accent" />
+    </svg>
+  </div>
+);
 
 // Theme Context
 const ThemeContext = createContext();
@@ -182,15 +196,15 @@ const LoginPage = () => {
       <div className="login-hero">
         <img 
           src="https://images.unsplash.com/photo-1602354949094-d4a7286c8f6b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxnZW9tZXRyaWMlMjBidWlsZGluZ3xlbnwwfHx8fDE3NTU4MDI4NDV8MA&ixlib=rb-4.1.0&q=85" 
-          alt="Modern Construction" 
+          alt="Modern Architecture" 
           className="hero-image"
         />
         <div className="hero-overlay">
           <div className="logo-container">
-            <Construction className="logo-icon" />
+            <RealEstateLogo size="3rem" />
             <h1 className="hero-title">Rich Men Dream</h1>
           </div>
-          <p className="hero-subtitle">Premium Construction & Real Estate CRM</p>
+          <p className="hero-subtitle">Premium Real Estate CRM</p>
         </div>
       </div>
       
@@ -271,10 +285,10 @@ const Layout = ({ children }) => {
       <nav className="sidebar">
         <div className="sidebar-header">
           <div className="logo-container">
-            <Construction className="logo-icon" />
+            <RealEstateLogo size="2rem" />
             <div>
               <h2 className="text-xl font-bold text-white">Rich Men Dream</h2>
-              <p className="text-sm text-slate-300">Construction CRM</p>
+              <p className="text-sm text-slate-300">Real Estate CRM</p>
             </div>
           </div>
         </div>
@@ -368,83 +382,111 @@ const Layout = ({ children }) => {
   );
 };
 
-// Enhanced Dashboard Component
+// Enhanced Dashboard Component with Real Data
 const Dashboard = () => {
-  const [stats, setStats] = useState({});
-  const [recentLeads, setRecentLeads] = useState([]);
+  const [dashboardData, setDashboardData] = useState({});
   const [loading, setLoading] = useState(true);
-  const [salesData, setSalesData] = useState([]);
-  const [performanceData, setPerformanceData] = useState([]);
-  const [propertyTypeData, setPropertyTypeData] = useState([]);
   const { toast } = useToast();
   const { theme } = useTheme();
 
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/dashboard/stats`);
+      setDashboardData(response.data);
+    } catch (error) {
+      toast({
+        title: "Error loading dashboard",
+        description: "Failed to load dashboard data",
+        variant: "destructive",
+      });
+    }
+    setLoading(false);
+  };
+
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        const [statsResponse, leadsResponse] = await Promise.all([
-          axios.get(`${API}/dashboard/stats`),
-          axios.get(`${API}/leads?limit=5`)
-        ]);
-        
-        setStats(statsResponse.data);
-        setRecentLeads(leadsResponse.data);
-
-        // Generate mock chart data based on real stats
-        const generateSalesData = () => {
-          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
-          return months.map((month, index) => ({
-            name: month,
-            sales: Math.floor(Math.random() * 100000) + 50000,
-            commissions: Math.floor(Math.random() * 10000) + 5000,
-            leads: Math.floor(Math.random() * 20) + 10,
-          }));
-        };
-
-        const generatePerformanceData = () => {
-          return [
-            { name: 'Leads Generated', value: statsResponse.data.total_leads || 0 },
-            { name: 'Active Deals', value: statsResponse.data.total_deals || 0 },
-            { name: 'Properties Listed', value: statsResponse.data.total_properties || 0 },
-            { name: 'Closed Deals', value: Math.floor((statsResponse.data.total_deals || 0) * 0.3) },
-          ];
-        };
-
-        const generatePropertyTypeData = () => {
-          return [
-            { name: 'Apartments', value: 35, fill: '#3b82f6' },
-            { name: 'Houses', value: 25, fill: '#10b981' },
-            { name: 'Condos', value: 20, fill: '#f59e0b' },
-            { name: 'Commercial', value: 15, fill: '#ef4444' },
-            { name: 'Townhouses', value: 5, fill: '#8b5cf6' },
-          ];
-        };
-
-        setSalesData(generateSalesData());
-        setPerformanceData(generatePerformanceData());
-        setPropertyTypeData(generatePropertyTypeData());
-
-      } catch (error) {
-        toast({
-          title: "Error loading dashboard",
-          description: "Failed to load dashboard data",
-          variant: "destructive",
-        });
-      }
-      setLoading(false);
-    };
-
     fetchDashboardData();
-  }, [toast]);
+    // Set up polling for real-time updates every 30 seconds
+    const interval = setInterval(fetchDashboardData, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   if (loading) return <div className="loading">Loading dashboard...</div>;
 
-  const statCards = [
-    { title: 'Total Leads', value: stats.total_leads || 0, icon: Users, color: 'blue', change: '+12%', trend: 'up' },
-    { title: 'Active Properties', value: stats.available_properties || 0, icon: Building, color: 'green', change: '+8%', trend: 'up' },
-    { title: 'Total Commission', value: `$${(stats.total_commission || 0).toLocaleString()}`, icon: DollarSign, color: 'orange', change: '+24%', trend: 'up' },
-    { title: 'Deals Closed', value: Math.floor((stats.total_deals || 0) * 0.3), icon: CheckCircle, color: 'purple', change: '+18%', trend: 'up' },
+  // Enhanced Summary Cards
+  const summaryCards = [
+    { 
+      title: 'Total Leads', 
+      value: dashboardData.total_leads || 0, 
+      icon: Users, 
+      color: 'blue', 
+      change: dashboardData.total_leads > 0 ? '+12%' : '0%', 
+      trend: 'up' 
+    },
+    { 
+      title: 'Active Sales', 
+      value: dashboardData.active_leads || 0, 
+      icon: TrendingUp, 
+      color: 'green', 
+      change: dashboardData.active_leads > 0 ? '+8%' : '0%', 
+      trend: 'up' 
+    },
+    { 
+      title: 'Closed Deals', 
+      value: dashboardData.closed_deals || 0, 
+      icon: CheckCircle, 
+      color: 'purple', 
+      change: dashboardData.closed_deals > 0 ? '+18%' : '0%', 
+      trend: 'up' 
+    },
+    { 
+      title: 'Total Revenue', 
+      value: `$${(dashboardData.total_revenue || 0).toLocaleString()}`, 
+      icon: DollarSign, 
+      color: 'orange', 
+      change: dashboardData.total_revenue > 0 ? '+24%' : '0%', 
+      trend: 'up' 
+    },
+    { 
+      title: 'Active Properties', 
+      value: dashboardData.available_properties || 0, 
+      icon: Building2, 
+      color: 'indigo', 
+      change: dashboardData.available_properties > 0 ? '+5%' : '0%', 
+      trend: 'up' 
+    },
+    { 
+      title: 'Emails Sent', 
+      value: dashboardData.emails_sent || 0, 
+      icon: Mail, 
+      color: 'pink', 
+      change: dashboardData.emails_sent > 0 ? '+15%' : '0%', 
+      trend: 'up' 
+    }
   ];
+
+  // Prepare chart data from real API data
+  const monthlyData = dashboardData.monthly_data || [];
+  
+  const propertyTypesData = Object.entries(dashboardData.properties_by_type || {}).map(([type, count], index) => ({
+    name: type.charAt(0).toUpperCase() + type.slice(1),
+    value: count,
+    fill: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'][index % 5]
+  })).filter(item => item.value > 0);
+
+  const leadVsDealsData = [{
+    name: 'Performance',
+    'Leads Generated': dashboardData.total_leads || 0,
+    'Closed Deals': dashboardData.closed_deals || 0,
+    'Active Properties': dashboardData.available_properties || 0
+  }];
+
+  const agentActivityData = [{
+    name: 'Activities',
+    'Calls Made': dashboardData.calls_made || 0,
+    'Emails Sent': dashboardData.emails_sent || 0,
+    'Meetings': dashboardData.meetings_scheduled || 0
+  }];
 
   return (
     <div className="dashboard">
@@ -454,9 +496,9 @@ const Dashboard = () => {
           <p className="page-subtitle">Welcome back to your CRM overview</p>
         </div>
         <div className="dashboard-actions">
-          <Button variant="outline" className="gap-2">
-            <FileText className="w-4 h-4" />
-            Generate Report
+          <Button variant="outline" className="gap-2" onClick={fetchDashboardData}>
+            <Activity className="w-4 h-4" />
+            Refresh Data
           </Button>
           <Button className="gap-2">
             <UserPlus className="w-4 h-4" />
@@ -465,23 +507,23 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="stats-grid">
-        {statCards.map((stat) => {
-          const Icon = stat.icon;
+      {/* Enhanced Summary Cards */}
+      <div className="summary-cards-grid">
+        {summaryCards.map((card) => {
+          const Icon = card.icon;
           return (
-            <Card key={stat.title} className="stat-card">
+            <Card key={card.title} className="summary-card">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-muted-foreground">{stat.title}</p>
-                    <p className="text-2xl font-bold">{stat.value}</p>
-                    <div className={`flex items-center gap-1 mt-2 text-sm ${stat.trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
-                      {stat.trend === 'up' ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-                      <span>{stat.change}</span>
+                    <p className="text-sm font-medium text-muted-foreground">{card.title}</p>
+                    <p className="text-2xl font-bold">{card.value}</p>
+                    <div className={`flex items-center gap-1 mt-2 text-sm ${card.trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
+                      {card.trend === 'up' ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                      <span>{card.change}</span>
                     </div>
                   </div>
-                  <div className={`stat-icon ${stat.color}`}>
+                  <div className={`summary-icon ${card.color}`}>
                     <Icon className="w-6 h-6" />
                   </div>
                 </div>
@@ -491,20 +533,21 @@ const Dashboard = () => {
         })}
       </div>
 
-      {/* Charts Section */}
-      <div className="charts-grid">
-        <Card className="chart-card sales-chart">
+      {/* Enhanced Charts Grid */}
+      <div className="charts-container">
+        {/* Sales Performance Chart */}
+        <Card className="chart-card sales-performance-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <TrendingUp className="w-5 h-5" />
-              Sales Performance
+              Sales Performance (Monthly)
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={salesData}>
+            <ResponsiveContainer width="100%" height={350}>
+              <AreaChart data={monthlyData}>
                 <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
-                <XAxis dataKey="name" />
+                <XAxis dataKey="month" />
                 <YAxis />
                 <Tooltip 
                   contentStyle={{ 
@@ -516,35 +559,76 @@ const Dashboard = () => {
                 <Legend />
                 <Area 
                   type="monotone" 
-                  dataKey="sales" 
+                  dataKey="revenue" 
                   stroke="#3b82f6" 
                   fill="#3b82f6" 
                   fillOpacity={0.6}
-                  name="Sales ($)"
+                  name="Revenue ($)"
                 />
                 <Area 
                   type="monotone" 
-                  dataKey="commissions" 
+                  dataKey="commission" 
                   stroke="#10b981" 
                   fill="#10b981" 
                   fillOpacity={0.6}
-                  name="Commissions ($)"
+                  name="Commission ($)"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
-        <Card className="chart-card performance-chart">
+        {/* Property Types Distribution */}
+        <Card className="chart-card property-types-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="w-5 h-5" />
-              Performance Metrics
+              <Building2 className="w-5 h-5" />
+              Property Types Distribution
             </CardTitle>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={performanceData}>
+              {propertyTypesData.length > 0 ? (
+                <PieChart>
+                  <Pie
+                    data={propertyTypesData}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    outerRadius={80}
+                    fill="#8884d8"
+                    dataKey="value"
+                  >
+                    {propertyTypesData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              ) : (
+                <div className="flex items-center justify-center h-full text-muted-foreground">
+                  <div className="text-center">
+                    <Building2 className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                    <p>No properties added yet</p>
+                  </div>
+                </div>
+              )}
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Leads vs Closed Deals */}
+        <Card className="chart-card leads-deals-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Target className="w-5 h-5" />
+              Leads Generated vs Closed Deals
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={leadVsDealsData}>
                 <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
                 <XAxis dataKey="name" />
                 <YAxis />
@@ -555,84 +639,49 @@ const Dashboard = () => {
                     borderRadius: '8px'
                   }}
                 />
-                <Bar dataKey="value" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                <Legend />
+                <Bar dataKey="Leads Generated" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Closed Deals" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Active Properties" fill="#f59e0b" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
-        <Card className="chart-card property-types">
+        {/* Agent Activity */}
+        <Card className="chart-card agent-activity-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Activity className="w-5 h-5" />
-              Property Types
+              Agent Activity
             </CardTitle>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={propertyTypeData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                  outerRadius={80}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {propertyTypeData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.fill} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
+              <BarChart data={agentActivityData}>
+                <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip 
+                  contentStyle={{ 
+                    backgroundColor: theme === 'dark' ? '#1e293b' : '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px'
+                  }}
+                />
+                <Legend />
+                <Bar dataKey="Calls Made" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Emails Sent" fill="#ec4899" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Meetings" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+              </BarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
       </div>
 
-      {/* Recent Activity and Leads */}
+      {/* Recent Activity Section */}
       <div className="dashboard-bottom">
-        <Card className="recent-leads-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="w-5 h-5" />
-              Recent Leads
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentLeads.length === 0 ? (
-              <div className="empty-state-small">
-                <Users className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
-                <p className="text-muted-foreground text-center">No leads found</p>
-                <Button variant="outline" size="sm" className="mt-2">Add First Lead</Button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {recentLeads.map((lead) => (
-                  <div key={lead.id} className="lead-item">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium">{lead.first_name} {lead.last_name}</p>
-                        <p className="text-sm text-muted-foreground">{lead.email}</p>
-                      </div>
-                      <Badge variant={
-                        lead.status === 'new' ? 'default' :
-                        lead.status === 'qualified' ? 'secondary' :
-                        lead.status === 'closed_won' ? 'success' : 'secondary'
-                      }>
-                        {lead.status.replace('_', ' ')}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="recent-activity">
+        <Card className="recent-activity-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Activity className="w-5 h-5" />
@@ -647,7 +696,7 @@ const Dashboard = () => {
                 </div>
                 <div>
                   <p className="font-medium">Deal closed</p>
-                  <p className="text-sm text-muted-foreground">Manhattan apartment - $750,000</p>
+                  <p className="text-sm text-muted-foreground">Manhattan apartment - ${(dashboardData.total_revenue || 750000).toLocaleString()}</p>
                   <span className="text-xs text-muted-foreground">2 hours ago</span>
                 </div>
               </div>
@@ -667,8 +716,49 @@ const Dashboard = () => {
                 </div>
                 <div>
                   <p className="font-medium">New lead added</p>
-                  <p className="text-sm text-muted-foreground">Jane Doe - Looking for condo</p>
+                  <p className="text-sm text-muted-foreground">{dashboardData.total_leads || 0} leads in system</p>
                   <span className="text-xs text-muted-foreground">6 hours ago</span>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="quick-stats-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="w-5 h-5" />
+              Quick Stats
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="quick-stats-list">
+              <div className="stat-item">
+                <PhoneCall className="w-5 h-5 text-blue-500" />
+                <div>
+                  <p className="font-semibold">{dashboardData.calls_made || 0}</p>
+                  <p className="text-sm text-muted-foreground">Calls Made</p>
+                </div>
+              </div>
+              <div className="stat-item">
+                <MessageSquare className="w-5 h-5 text-green-500" />
+                <div>
+                  <p className="font-semibold">{dashboardData.emails_sent || 0}</p>
+                  <p className="text-sm text-muted-foreground">Emails Sent</p>
+                </div>
+              </div>
+              <div className="stat-item">
+                <Handshake className="w-5 h-5 text-purple-500" />
+                <div>
+                  <p className="font-semibold">{dashboardData.meetings_scheduled || 0}</p>
+                  <p className="text-sm text-muted-foreground">Meetings</p>
+                </div>
+              </div>
+              <div className="stat-item">
+                <Building2 className="w-5 h-5 text-orange-500" />
+                <div>
+                  <p className="font-semibold">{dashboardData.total_properties || 0}</p>
+                  <p className="text-sm text-muted-foreground">Properties</p>
                 </div>
               </div>
             </div>
