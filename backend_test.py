@@ -1549,6 +1549,13 @@ class RichMenDreamCRMTester:
         # Test Communication Features
         self.run_communication_tests(created_lead_id)
         
+        # Test Document Management Features
+        created_document_ids = self.run_document_management_tests(
+            lead_id=created_lead_id,
+            property_id=created_property_id,
+            deal_id=created_deal_ids[0] if created_deal_ids else None
+        )
+        
         # Final dashboard stats
         self.test_dashboard_stats()
         
