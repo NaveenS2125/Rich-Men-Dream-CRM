@@ -796,6 +796,386 @@ class RichMenDreamCRMTester:
         
         return True
 
+    # Document Management Tests
+    def test_upload_document(self, file_content, filename, name=None, category=None, description=None, 
+                           lead_id=None, property_id=None, deal_id=None, is_public=False):
+        """Test document upload with multipart/form-data"""
+        import io
+        
+        url = f"{self.api_url}/documents/upload"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        # Create file-like object
+        file_obj = io.BytesIO(file_content.encode() if isinstance(file_content, str) else file_content)
+        
+        files = {'file': (filename, file_obj, 'application/pdf')}
+        data = {}
+        
+        if name:
+            data['name'] = name
+        if category:
+            data['category'] = category
+        if description:
+            data['description'] = description
+        if lead_id:
+            data['lead_id'] = lead_id
+        if property_id:
+            data['property_id'] = property_id
+        if deal_id:
+            data['deal_id'] = deal_id
+        if is_public:
+            data['is_public'] = str(is_public).lower()
+        
+        try:
+            response = requests.post(url, headers=headers, files=files, data=data)
+            success = response.status_code == 200
+            
+            if success and response:
+                try:
+                    document = response.json()
+                    if 'id' in document:
+                        return self.log_test(
+                            f"Upload Document ({filename})", 
+                            True, 
+                            f"- ID: {document['id']}, Size: {document.get('file_size', 0)} bytes"
+                        ), document
+                    else:
+                        return self.log_test("Upload Document", False, "- No ID in response"), None
+                except:
+                    return self.log_test("Upload Document", False, "- Invalid JSON response"), None
+            else:
+                return self.log_test("Upload Document", False, f"- Status: {response.status_code if response else 'No response'}"), None
+        except Exception as e:
+            return self.log_test("Upload Document", False, f"- Error: {str(e)}"), None
+
+    def test_upload_invalid_file_type(self):
+        """Test uploading invalid file type"""
+        import io
+        
+        url = f"{self.api_url}/documents/upload"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        # Create executable file (not allowed)
+        file_obj = io.BytesIO(b"fake executable content")
+        files = {'file': ('malicious.exe', file_obj, 'application/x-executable')}
+        data = {'name': 'Test Executable'}
+        
+        try:
+            response = requests.post(url, headers=headers, files=files, data=data)
+            success = response.status_code == 400
+            
+            if success:
+                return self.log_test("Invalid File Type Rejection", True, "- Correctly rejected .exe file")
+            else:
+                return self.log_test("Invalid File Type Rejection", False, f"- Expected 400, got {response.status_code}")
+        except Exception as e:
+            return self.log_test("Invalid File Type Rejection", False, f"- Error: {str(e)}")
+
+    def test_get_documents(self, category=None, lead_id=None, property_id=None, deal_id=None):
+        """Test getting documents with optional filtering"""
+        endpoint = 'documents'
+        params = []
+        
+        if category:
+            params.append(f'category={category}')
+        if lead_id:
+            params.append(f'lead_id={lead_id}')
+        if property_id:
+            params.append(f'property_id={property_id}')
+        if deal_id:
+            params.append(f'deal_id={deal_id}')
+        
+        if params:
+            endpoint += '?' + '&'.join(params)
+        
+        success, response = self.make_request('GET', endpoint)
+        
+        if success and response:
+            try:
+                documents = response.json()
+                filter_desc = ""
+                if category:
+                    filter_desc += f" (category: {category})"
+                if lead_id:
+                    filter_desc += f" (lead: {lead_id})"
+                if property_id:
+                    filter_desc += f" (property: {property_id})"
+                if deal_id:
+                    filter_desc += f" (deal: {deal_id})"
+                
+                return self.log_test(f"Get Documents{filter_desc}", True, f"- Found {len(documents)} documents")
+            except:
+                return self.log_test("Get Documents", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Documents", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_get_document_by_id(self, document_id):
+        """Test getting a specific document by ID"""
+        success, response = self.make_request('GET', f'documents/{document_id}')
+        
+        if success and response:
+            try:
+                document = response.json()
+                return self.log_test("Get Document by ID", True, f"- Document: {document.get('name', '')}")
+            except:
+                return self.log_test("Get Document by ID", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Document by ID", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_download_document(self, document_id, expected_filename):
+        """Test downloading a document file"""
+        url = f"{self.api_url}/documents/{document_id}/download"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        try:
+            response = requests.get(url, headers=headers)
+            success = response.status_code == 200
+            
+            if success:
+                # Check content-type and content-disposition headers
+                content_type = response.headers.get('content-type', '')
+                content_disposition = response.headers.get('content-disposition', '')
+                
+                has_proper_headers = bool(content_type) and expected_filename in content_disposition
+                content_length = len(response.content)
+                
+                return self.log_test("Download Document", True, 
+                    f"- Size: {content_length} bytes, Headers: {'✓' if has_proper_headers else '✗'}")
+            else:
+                return self.log_test("Download Document", False, f"- Status: {response.status_code}")
+        except Exception as e:
+            return self.log_test("Download Document", False, f"- Error: {str(e)}")
+
+    def test_update_document(self, document_id, update_data):
+        """Test updating document metadata"""
+        success, response = self.make_request('PUT', f'documents/{document_id}', update_data)
+        
+        if success and response:
+            try:
+                updated_document = response.json()
+                return self.log_test("Update Document", True, f"- Updated: {list(update_data.keys())}")
+            except:
+                return self.log_test("Update Document", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Update Document", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_delete_document(self, document_id):
+        """Test deleting a document"""
+        success, response = self.make_request('DELETE', f'documents/{document_id}', expected_status=200)
+        
+        if success:
+            return self.log_test("Delete Document", True, f"- Document {document_id} deleted")
+        else:
+            return self.log_test("Delete Document", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_document_stats(self):
+        """Test document statistics endpoint"""
+        success, response = self.make_request('GET', 'documents/stats')
+        
+        if success and response:
+            try:
+                stats = response.json()
+                required_fields = ['total_documents', 'categories', 'recent_documents', 'total_size_bytes', 'total_size_mb']
+                missing_fields = [field for field in required_fields if field not in stats]
+                
+                if not missing_fields:
+                    return self.log_test("Document Stats", True, 
+                        f"- Total: {stats.get('total_documents', 0)} docs, "
+                        f"Size: {stats.get('total_size_mb', 0):.2f} MB, "
+                        f"Categories: {len(stats.get('categories', {}))}")
+                else:
+                    return self.log_test("Document Stats", False, f"- Missing fields: {missing_fields}")
+            except:
+                return self.log_test("Document Stats", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Document Stats", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_document_access_control(self, document_id, should_have_access=True):
+        """Test document access control"""
+        success, response = self.make_request('GET', f'documents/{document_id}', expected_status=200 if should_have_access else 403)
+        
+        if should_have_access:
+            if success:
+                return self.log_test("Document Access Control (Allowed)", True, "- Access granted as expected")
+            else:
+                return self.log_test("Document Access Control (Allowed)", False, f"- Expected access, got {response.status_code if response else 'No response'}")
+        else:
+            if response and response.status_code == 403:
+                return self.log_test("Document Access Control (Denied)", True, "- Access denied as expected")
+            else:
+                return self.log_test("Document Access Control (Denied)", False, f"- Expected 403, got {response.status_code if response else 'No response'}")
+
+    def run_document_management_tests(self, lead_id=None, property_id=None, deal_id=None):
+        """Run comprehensive document management tests"""
+        print("\n📄 Testing Document Management APIs...")
+        
+        # Test document stats (initial state)
+        self.test_document_stats()
+        
+        # Test getting documents (should be empty initially)
+        self.test_get_documents()
+        
+        # Test uploading different types of documents
+        test_documents = [
+            {
+                'content': 'This is a sample contract document for property purchase agreement.',
+                'filename': 'property_contract.pdf',
+                'name': 'Property Purchase Contract',
+                'category': 'contract',
+                'description': 'Main purchase agreement for luxury Manhattan penthouse',
+                'lead_id': lead_id,
+                'property_id': property_id,
+                'is_public': False
+            },
+            {
+                'content': 'Property inspection report with detailed findings and recommendations.',
+                'filename': 'inspection_report.pdf',
+                'name': 'Property Inspection Report',
+                'category': 'inspection_report',
+                'description': 'Comprehensive inspection report covering all major systems',
+                'property_id': property_id,
+                'is_public': True
+            },
+            {
+                'content': 'Professional appraisal document with market value assessment.',
+                'filename': 'appraisal_report.pdf',
+                'name': 'Property Appraisal',
+                'category': 'appraisal',
+                'description': 'Independent appraisal conducted by certified appraiser',
+                'property_id': property_id,
+                'deal_id': deal_id,
+                'is_public': False
+            },
+            {
+                'content': 'Legal documents including title search and deed information.',
+                'filename': 'legal_docs.pdf',
+                'name': 'Legal Documentation',
+                'category': 'legal_documents',
+                'description': 'Title search, deed, and other legal documents',
+                'property_id': property_id,
+                'is_public': False
+            },
+            {
+                'content': 'Marketing brochure with property photos and descriptions.',
+                'filename': 'marketing_brochure.pdf',
+                'name': 'Marketing Materials',
+                'category': 'marketing_materials',
+                'description': 'Professional marketing brochure for property listing',
+                'property_id': property_id,
+                'is_public': True
+            }
+        ]
+        
+        created_document_ids = []
+        created_documents = []
+        
+        for doc_data in test_documents:
+            success, created_doc = self.test_upload_document(
+                doc_data['content'],
+                doc_data['filename'],
+                name=doc_data['name'],
+                category=doc_data['category'],
+                description=doc_data['description'],
+                lead_id=doc_data.get('lead_id'),
+                property_id=doc_data.get('property_id'),
+                deal_id=doc_data.get('deal_id'),
+                is_public=doc_data['is_public']
+            )
+            if success and created_doc:
+                created_document_ids.append(created_doc['id'])
+                created_documents.append(created_doc)
+        
+        # Test file type restrictions
+        self.test_upload_invalid_file_type()
+        
+        # Test getting documents after upload
+        self.test_get_documents()
+        
+        # Test document filtering by category
+        categories_to_test = ['contract', 'inspection_report', 'appraisal', 'legal_documents', 'marketing_materials']
+        for category in categories_to_test:
+            self.test_get_documents(category=category)
+        
+        # Test document filtering by associations
+        if lead_id:
+            self.test_get_documents(lead_id=lead_id)
+        if property_id:
+            self.test_get_documents(property_id=property_id)
+        if deal_id:
+            self.test_get_documents(deal_id=deal_id)
+        
+        # Test getting specific documents by ID
+        for doc_id in created_document_ids[:3]:  # Test first 3 documents
+            self.test_get_document_by_id(doc_id)
+        
+        # Test document downloads
+        for i, doc_id in enumerate(created_document_ids[:3]):
+            if i < len(test_documents):
+                self.test_download_document(doc_id, test_documents[i]['filename'])
+        
+        # Test document updates
+        if created_document_ids:
+            update_data = {
+                'name': 'Updated Contract Document',
+                'description': 'Updated description with additional details',
+                'category': 'contract',
+                'is_public': True
+            }
+            self.test_update_document(created_document_ids[0], update_data)
+        
+        # Test document statistics after uploads
+        self.test_document_stats()
+        
+        # Test access control - try to access documents as different users
+        # (This would require agent login, but we'll test basic access)
+        if created_document_ids:
+            self.test_document_access_control(created_document_ids[0], should_have_access=True)
+        
+        # Test error handling - invalid document ID
+        success, response = self.make_request('GET', 'documents/invalid-id', expected_status=404)
+        if response and response.status_code == 404:
+            self.log_test("Invalid Document ID Handling", True, "- Correctly returned 404")
+        else:
+            self.log_test("Invalid Document ID Handling", False, f"- Expected 404, got {response.status_code if response else 'No response'}")
+        
+        # Test error handling - invalid download ID
+        url = f"{self.api_url}/documents/invalid-id/download"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        try:
+            response = requests.get(url, headers=headers)
+            if response.status_code == 404:
+                self.log_test("Invalid Download ID Handling", True, "- Correctly returned 404")
+            else:
+                self.log_test("Invalid Download ID Handling", False, f"- Expected 404, got {response.status_code}")
+        except:
+            self.log_test("Invalid Download ID Handling", False, "- Request failed")
+        
+        # Test document deletion (test with last document to preserve others)
+        if created_document_ids:
+            doc_to_delete = created_document_ids[-1]
+            self.test_delete_document(doc_to_delete)
+            
+            # Verify document is deleted by trying to access it
+            success, response = self.make_request('GET', f'documents/{doc_to_delete}', expected_status=404)
+            if response and response.status_code == 404:
+                self.log_test("Document Deletion Verification", True, "- Document properly deleted")
+            else:
+                self.log_test("Document Deletion Verification", False, f"- Expected 404, got {response.status_code if response else 'No response'}")
+        
+        # Test final document stats after deletion
+        self.test_document_stats()
+        
+        return created_document_ids[:-1] if created_document_ids else []  # Return remaining documents
+
     def run_comprehensive_test(self):
         """Run all backend tests"""
         print("🚀 Starting Rich Men Dream CRM Backend Tests")
