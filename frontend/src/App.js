@@ -1269,11 +1269,7 @@ const App = () => {
               <Route path="/viewings" element={
                 <ProtectedRoute>
                   <Layout>
-                    <div className="page-placeholder">
-                      <CalendarIcon className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-                      <h2 className="text-2xl font-bold mb-2">Viewing Scheduler</h2>
-                      <p className="text-muted-foreground">Viewing scheduler features coming next...</p>
-                    </div>
+                    <ViewingsPage />
                   </Layout>
                 </ProtectedRoute>
               } />
