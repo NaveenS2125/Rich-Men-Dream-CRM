@@ -1305,6 +1305,13 @@ const App = () => {
                   </Layout>
                 </ProtectedRoute>
               } />
+              <Route path="/agents" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <AgentTrackingPage />
+                  </Layout>
+                </ProtectedRoute>
+              } />
               <Route path="/reports" element={
                 <ProtectedRoute>
                   <Layout>
