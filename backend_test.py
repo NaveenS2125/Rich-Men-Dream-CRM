@@ -1819,6 +1819,9 @@ class RichMenDreamCRMTester:
             deal_id=created_deal_ids[0] if created_deal_ids else None
         )
         
+        # Test Agent Tracking & Performance Analytics Features
+        self.run_agent_analytics_tests(agent_id)
+        
         # Final dashboard stats
         self.test_dashboard_stats()
         
