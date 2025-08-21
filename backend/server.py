@@ -1,15 +1,18 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, Query
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field, EmailStr
+from typing import List, Optional, Dict, Any
+from datetime import datetime, timedelta, timezone
+from passlib.context import CryptContext
+from jose import JWTError, jwt
 import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List
 import uuid
-from datetime import datetime
-
+from pathlib import Path
+from dotenv import load_dotenv
+from enum import Enum
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,38 +22,559 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Security
+SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here')
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-# Create a router with the /api prefix
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+security = HTTPBearer()
+
+# Create the main app
+app = FastAPI(title="Rich Men Dream CRM", version="1.0.0")
 api_router = APIRouter(prefix="/api")
 
+# Enums
+class UserRole(str, Enum):
+    ADMIN = "admin"
+    AGENT = "agent"
+    VIEWER = "viewer"
 
-# Define Models
-class StatusCheck(BaseModel):
+class LeadStatus(str, Enum):
+    NEW = "new"
+    CONTACTED = "contacted"
+    QUALIFIED = "qualified"
+    VIEWING_SCHEDULED = "viewing_scheduled"
+    OFFER_MADE = "offer_made"
+    CLOSED_WON = "closed_won"
+    CLOSED_LOST = "closed_lost"
+
+class PropertyType(str, Enum):
+    APARTMENT = "apartment"
+    HOUSE = "house"
+    CONDO = "condo"
+    TOWNHOUSE = "townhouse"
+    COMMERCIAL = "commercial"
+
+class PropertyStatus(str, Enum):
+    AVAILABLE = "available"
+    UNDER_CONTRACT = "under_contract"
+    SOLD = "sold"
+
+class ViewingStatus(str, Enum):
+    SCHEDULED = "scheduled"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+class DealStage(str, Enum):
+    PROSPECT = "prospect"
+    QUALIFIED = "qualified"
+    PROPOSAL = "proposal"
+    NEGOTIATION = "negotiation"
+    CLOSED_WON = "closed_won"
+    CLOSED_LOST = "closed_lost"
+
+# Helper functions
+def verify_password(plain_password, hashed_password):
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password):
+    return pwd_context.hash(password)
+
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.now(timezone.utc) + expires_delta
+    else:
+        expire = datetime.now(timezone.utc) + timedelta(minutes=15)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+    
+    user = await db.users.find_one({"id": user_id})
+    if user is None:
+        raise credentials_exception
+    return User(**user)
+
+# Pydantic Models
+class User(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    email: EmailStr
+    name: str
+    role: UserRole
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class UserCreate(BaseModel):
+    email: EmailStr
+    name: str
+    password: str
+    role: UserRole = UserRole.AGENT
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
+class Token(BaseModel):
+    access_token: str
+    token_type: str
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+class Lead(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    first_name: str
+    last_name: str
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    status: LeadStatus = LeadStatus.NEW
+    assigned_agent_id: Optional[str] = None
+    budget_min: Optional[float] = None
+    budget_max: Optional[float] = None
+    preferred_location: Optional[str] = None
+    property_type: Optional[PropertyType] = None
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class LeadCreate(BaseModel):
+    first_name: str
+    last_name: str
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    budget_min: Optional[float] = None
+    budget_max: Optional[float] = None
+    preferred_location: Optional[str] = None
+    property_type: Optional[PropertyType] = None
+    notes: Optional[str] = None
+
+class LeadUpdate(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    status: Optional[LeadStatus] = None
+    assigned_agent_id: Optional[str] = None
+    budget_min: Optional[float] = None
+    budget_max: Optional[float] = None
+    preferred_location: Optional[str] = None
+    property_type: Optional[PropertyType] = None
+    notes: Optional[str] = None
+
+class Property(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    title: str
+    description: str
+    property_type: PropertyType
+    price: float
+    address: str
+    city: str
+    state: str
+    zip_code: str
+    bedrooms: int
+    bathrooms: float
+    square_feet: Optional[int] = None
+    lot_size: Optional[float] = None
+    year_built: Optional[int] = None
+    status: PropertyStatus = PropertyStatus.AVAILABLE
+    images: List[str] = []
+    features: List[str] = []
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class PropertyCreate(BaseModel):
+    title: str
+    description: str
+    property_type: PropertyType
+    price: float
+    address: str
+    city: str
+    state: str
+    zip_code: str
+    bedrooms: int
+    bathrooms: float
+    square_feet: Optional[int] = None
+    lot_size: Optional[float] = None
+    year_built: Optional[int] = None
+    features: List[str] = []
+
+class PropertyUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    property_type: Optional[PropertyType] = None
+    price: Optional[float] = None
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    zip_code: Optional[str] = None
+    bedrooms: Optional[int] = None
+    bathrooms: Optional[float] = None
+    square_feet: Optional[int] = None
+    lot_size: Optional[float] = None
+    year_built: Optional[int] = None
+    status: Optional[PropertyStatus] = None
+    features: Optional[List[str]] = None
+
+class Viewing(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    lead_id: str
+    property_id: str
+    agent_id: str
+    scheduled_date: datetime
+    status: ViewingStatus = ViewingStatus.SCHEDULED
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class ViewingCreate(BaseModel):
+    lead_id: str
+    property_id: str
+    agent_id: str
+    scheduled_date: datetime
+    notes: Optional[str] = None
+
+class ViewingUpdate(BaseModel):
+    scheduled_date: Optional[datetime] = None
+    status: Optional[ViewingStatus] = None
+    notes: Optional[str] = None
+
+class Deal(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    lead_id: str
+    property_id: str
+    agent_id: str
+    stage: DealStage = DealStage.PROSPECT
+    value: float
+    commission_rate: float = 0.03  # 3% default
+    commission_amount: Optional[float] = None
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class DealCreate(BaseModel):
+    lead_id: str
+    property_id: str
+    agent_id: str
+    value: float
+    commission_rate: float = 0.03
+    notes: Optional[str] = None
+
+class DealUpdate(BaseModel):
+    stage: Optional[DealStage] = None
+    value: Optional[float] = None
+    commission_rate: Optional[float] = None
+    notes: Optional[str] = None
+
+# Auth routes
+@api_router.post("/auth/register", response_model=User)
+async def register(user_data: UserCreate):
+    # Check if user already exists
+    existing_user = await db.users.find_one({"email": user_data.email})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Hash password and create user
+    hashed_password = get_password_hash(user_data.password)
+    user_dict = user_data.dict()
+    user_dict.pop("password")
+    user_obj = User(**user_dict)
+    
+    # Store user with hashed password
+    user_with_password = user_obj.dict()
+    user_with_password["hashed_password"] = hashed_password
+    
+    await db.users.insert_one(user_with_password)
+    return user_obj
+
+@api_router.post("/auth/login", response_model=Token)
+async def login(form_data: UserLogin):
+    user = await db.users.find_one({"email": form_data.email})
+    if not user or not verify_password(form_data.password, user["hashed_password"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user["id"]}, expires_delta=access_token_expires
+    )
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@api_router.get("/auth/me", response_model=User)
+async def read_users_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+# Lead routes
+@api_router.post("/leads", response_model=Lead)
+async def create_lead(lead_data: LeadCreate, current_user: User = Depends(get_current_user)):
+    lead_dict = lead_data.dict()
+    lead_obj = Lead(**lead_dict)
+    await db.leads.insert_one(lead_obj.dict())
+    return lead_obj
+
+@api_router.get("/leads", response_model=List[Lead])
+async def get_leads(
+    skip: int = 0, 
+    limit: int = 100, 
+    status: Optional[LeadStatus] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    if status:
+        query["status"] = status
+    if current_user.role == UserRole.AGENT:
+        query["assigned_agent_id"] = current_user.id
+    
+    leads = await db.leads.find(query).skip(skip).limit(limit).to_list(limit)
+    return [Lead(**lead) for lead in leads]
+
+@api_router.get("/leads/{lead_id}", response_model=Lead)
+async def get_lead(lead_id: str, current_user: User = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    return Lead(**lead)
+
+@api_router.put("/leads/{lead_id}", response_model=Lead)
+async def update_lead(lead_id: str, lead_update: LeadUpdate, current_user: User = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    
+    update_data = {k: v for k, v in lead_update.dict().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    await db.leads.update_one({"id": lead_id}, {"$set": update_data})
+    updated_lead = await db.leads.find_one({"id": lead_id})
+    return Lead(**updated_lead)
+
+@api_router.delete("/leads/{lead_id}")
+async def delete_lead(lead_id: str, current_user: User = Depends(get_current_user)):
+    result = await db.leads.delete_one({"id": lead_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    return {"message": "Lead deleted successfully"}
+
+# Property routes
+@api_router.post("/properties", response_model=Property)
+async def create_property(property_data: PropertyCreate, current_user: User = Depends(get_current_user)):
+    property_dict = property_data.dict()
+    property_obj = Property(**property_dict)
+    await db.properties.insert_one(property_obj.dict())
+    return property_obj
+
+@api_router.get("/properties", response_model=List[Property])
+async def get_properties(
+    skip: int = 0, 
+    limit: int = 100,
+    property_type: Optional[PropertyType] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    city: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    if property_type:
+        query["property_type"] = property_type
+    if min_price is not None:
+        query["price"] = {"$gte": min_price}
+    if max_price is not None:
+        query.setdefault("price", {})["$lte"] = max_price
+    if city:
+        query["city"] = {"$regex": city, "$options": "i"}
+    
+    properties = await db.properties.find(query).skip(skip).limit(limit).to_list(limit)
+    return [Property(**prop) for prop in properties]
+
+@api_router.get("/properties/{property_id}", response_model=Property)
+async def get_property(property_id: str, current_user: User = Depends(get_current_user)):
+    property = await db.properties.find_one({"id": property_id})
+    if not property:
+        raise HTTPException(status_code=404, detail="Property not found")
+    return Property(**property)
+
+@api_router.put("/properties/{property_id}", response_model=Property)
+async def update_property(property_id: str, property_update: PropertyUpdate, current_user: User = Depends(get_current_user)):
+    property = await db.properties.find_one({"id": property_id})
+    if not property:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    update_data = {k: v for k, v in property_update.dict().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    await db.properties.update_one({"id": property_id}, {"$set": update_data})
+    updated_property = await db.properties.find_one({"id": property_id})
+    return Property(**updated_property)
+
+@api_router.delete("/properties/{property_id}")
+async def delete_property(property_id: str, current_user: User = Depends(get_current_user)):
+    result = await db.properties.delete_one({"id": property_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Property not found")
+    return {"message": "Property deleted successfully"}
+
+# Property matching
+@api_router.get("/properties/match/{lead_id}", response_model=List[Property])
+async def match_properties(lead_id: str, current_user: User = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    
+    query = {"status": PropertyStatus.AVAILABLE}
+    
+    # Match by budget
+    if lead.get("budget_min") or lead.get("budget_max"):
+        price_query = {}
+        if lead.get("budget_min"):
+            price_query["$gte"] = lead["budget_min"]
+        if lead.get("budget_max"):
+            price_query["$lte"] = lead["budget_max"]
+        query["price"] = price_query
+    
+    # Match by property type
+    if lead.get("property_type"):
+        query["property_type"] = lead["property_type"]
+    
+    # Match by location
+    if lead.get("preferred_location"):
+        query["$or"] = [
+            {"city": {"$regex": lead["preferred_location"], "$options": "i"}},
+            {"address": {"$regex": lead["preferred_location"], "$options": "i"}}
+        ]
+    
+    properties = await db.properties.find(query).limit(20).to_list(20)
+    return [Property(**prop) for prop in properties]
+
+# Viewing routes
+@api_router.post("/viewings", response_model=Viewing)
+async def create_viewing(viewing_data: ViewingCreate, current_user: User = Depends(get_current_user)):
+    viewing_dict = viewing_data.dict()
+    viewing_obj = Viewing(**viewing_dict)
+    await db.viewings.insert_one(viewing_obj.dict())
+    return viewing_obj
+
+@api_router.get("/viewings", response_model=List[Viewing])
+async def get_viewings(
+    skip: int = 0, 
+    limit: int = 100,
+    agent_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    if current_user.role == UserRole.AGENT:
+        query["agent_id"] = current_user.id
+    elif agent_id:
+        query["agent_id"] = agent_id
+    
+    viewings = await db.viewings.find(query).skip(skip).limit(limit).to_list(limit)
+    return [Viewing(**viewing) for viewing in viewings]
+
+@api_router.put("/viewings/{viewing_id}", response_model=Viewing)
+async def update_viewing(viewing_id: str, viewing_update: ViewingUpdate, current_user: User = Depends(get_current_user)):
+    viewing = await db.viewings.find_one({"id": viewing_id})
+    if not viewing:
+        raise HTTPException(status_code=404, detail="Viewing not found")
+    
+    update_data = {k: v for k, v in viewing_update.dict().items() if v is not None}
+    await db.viewings.update_one({"id": viewing_id}, {"$set": update_data})
+    updated_viewing = await db.viewings.find_one({"id": viewing_id})
+    return Viewing(**updated_viewing)
+
+# Deal routes
+@api_router.post("/deals", response_model=Deal)
+async def create_deal(deal_data: DealCreate, current_user: User = Depends(get_current_user)):
+    deal_dict = deal_data.dict()
+    deal_obj = Deal(**deal_dict)
+    deal_obj.commission_amount = deal_obj.value * deal_obj.commission_rate
+    await db.deals.insert_one(deal_obj.dict())
+    return deal_obj
+
+@api_router.get("/deals", response_model=List[Deal])
+async def get_deals(
+    skip: int = 0, 
+    limit: int = 100,
+    stage: Optional[DealStage] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    if current_user.role == UserRole.AGENT:
+        query["agent_id"] = current_user.id
+    if stage:
+        query["stage"] = stage
+    
+    deals = await db.deals.find(query).skip(skip).limit(limit).to_list(limit)
+    return [Deal(**deal) for deal in deals]
+
+@api_router.put("/deals/{deal_id}", response_model=Deal)
+async def update_deal(deal_id: str, deal_update: DealUpdate, current_user: User = Depends(get_current_user)):
+    deal = await db.deals.find_one({"id": deal_id})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    update_data = {k: v for k, v in deal_update.dict().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    # Recalculate commission if value or rate changed
+    if "value" in update_data or "commission_rate" in update_data:
+        new_value = update_data.get("value", deal["value"])
+        new_rate = update_data.get("commission_rate", deal["commission_rate"])
+        update_data["commission_amount"] = new_value * new_rate
+    
+    await db.deals.update_one({"id": deal_id}, {"$set": update_data})
+    updated_deal = await db.deals.find_one({"id": deal_id})
+    return Deal(**updated_deal)
+
+# Dashboard stats
+@api_router.get("/dashboard/stats")
+async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
+    query = {}
+    if current_user.role == UserRole.AGENT:
+        query["assigned_agent_id"] = current_user.id
+    
+    total_leads = await db.leads.count_documents(query)
+    
+    query_active = query.copy()
+    query_active["status"] = {"$nin": [LeadStatus.CLOSED_WON, LeadStatus.CLOSED_LOST]}
+    active_leads = await db.leads.count_documents(query_active)
+    
+    total_properties = await db.properties.count_documents({})
+    available_properties = await db.properties.count_documents({"status": PropertyStatus.AVAILABLE})
+    
+    deal_query = {}
+    if current_user.role == UserRole.AGENT:
+        deal_query["agent_id"] = current_user.id
+    
+    total_deals = await db.deals.count_documents(deal_query)
+    
+    # Calculate total commission for closed deals
+    closed_deals = await db.deals.find({
+        **deal_query, 
+        "stage": DealStage.CLOSED_WON
+    }).to_list(None)
+    
+    total_commission = sum(deal.get("commission_amount", 0) for deal in closed_deals)
+    
+    return {
+        "total_leads": total_leads,
+        "active_leads": active_leads,
+        "total_properties": total_properties,
+        "available_properties": available_properties,
+        "total_deals": total_deals,
+        "total_commission": total_commission
+    }
 
 # Include the router in the main app
 app.include_router(api_router)
