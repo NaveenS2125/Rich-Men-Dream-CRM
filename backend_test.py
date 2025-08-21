@@ -686,6 +686,151 @@ class RichMenDreamCRMTester:
         if self.created_properties:
             self.test_delete_property(self.created_properties[-1])
         
+        print("\n💰 Testing Commission Tracking APIs...")
+        
+        # Get current user info to get agent ID
+        success, response = self.make_request('GET', 'auth/me')
+        current_user = None
+        agent_id = None
+        if success and response:
+            try:
+                current_user = response.json()
+                agent_id = current_user.get('id')
+                print(f"Current user: {current_user.get('name', 'Unknown')} (Role: {current_user.get('role', 'Unknown')})")
+            except:
+                pass
+        
+        # Test commission stats (should be empty initially)
+        self.test_commission_stats()
+        
+        # Test agent commission records (should be empty initially)
+        if agent_id:
+            self.test_agent_commissions(agent_id)
+            self.test_commission_settings(agent_id)
+        
+        # Create deals to test commission tracking
+        created_deal_ids = []
+        if created_lead_id and created_property_id and agent_id:
+            # Create multiple deals with different values
+            test_deals = [
+                {
+                    "lead_id": created_lead_id,
+                    "property_id": created_property_id,
+                    "agent_id": agent_id,
+                    "value": 750000,
+                    "commission_rate": 0.03,
+                    "notes": "High-value Manhattan deal"
+                },
+                {
+                    "lead_id": self.created_leads[1] if len(self.created_leads) > 1 else created_lead_id,
+                    "property_id": self.created_properties[1] if len(self.created_properties) > 1 else created_property_id,
+                    "agent_id": agent_id,
+                    "value": 450000,
+                    "commission_rate": 0.025,
+                    "notes": "Brooklyn family home deal"
+                }
+            ]
+            
+            for deal_data in test_deals:
+                success, created_deal = self.test_create_deal(deal_data)
+                if success and created_deal:
+                    created_deal_ids.append(created_deal['id'])
+        
+        # Test getting deals
+        self.test_get_deals()
+        
+        # Test updating deals to closed_won to trigger commission creation
+        commission_record_ids = []
+        for deal_id in created_deal_ids:
+            success = self.test_update_deal(deal_id, {"stage": "closed_won"})
+            if success:
+                # Give a moment for commission record creation
+                import time
+                time.sleep(0.5)
+        
+        # Test commission stats after deals are closed
+        self.test_commission_stats()
+        
+        # Test agent commission records after deals are closed
+        if agent_id:
+            self.test_agent_commissions(agent_id)
+            self.test_agent_commissions(agent_id, "pending")  # Test filtering
+        
+        # Get commission records to test payment marking
+        if agent_id:
+            success, response = self.make_request('GET', f'commissions/agent/{agent_id}')
+            if success and response:
+                try:
+                    commissions = response.json()
+                    if commissions:
+                        # Test marking first commission as paid (admin only)
+                        commission_id = commissions[0]['id']
+                        self.test_mark_commission_paid(commission_id)
+                        
+                        # Test commission stats after payment
+                        self.test_commission_stats()
+                        
+                        # Test filtered commission records
+                        self.test_agent_commissions(agent_id, "paid")
+                        self.test_agent_commissions(agent_id, "pending")
+                except:
+                    pass
+        
+        # Test role-based access (if we have agent credentials)
+        print("\n🔐 Testing Role-Based Access...")
+        
+        # Store admin token
+        admin_token = self.token
+        
+        # Try to create an agent user for testing (this might fail if registration is restricted)
+        agent_email = "test.agent@demo.com"
+        agent_password = "testpass123"
+        
+        # Try to register agent (might not work in production)
+        success, response = self.make_request('POST', 'auth/register', {
+            "email": agent_email,
+            "name": "Test Agent",
+            "password": agent_password,
+            "role": "agent"
+        }, expected_status=200)
+        
+        agent_created = success
+        if not agent_created:
+            print("ℹ️  Agent registration not available - using existing demo agent if available")
+        
+        # Test agent access to commissions
+        if agent_created:
+            # Login as agent
+            agent_token = self.test_agent_login(agent_email, agent_password)
+            if agent_token:
+                # Switch to agent token
+                self.token = agent_token
+                self.headers['Authorization'] = f'Bearer {agent_token}'
+                
+                # Test agent can view their own commissions
+                success, response = self.make_request('GET', 'auth/me')
+                if success and response:
+                    try:
+                        agent_user = response.json()
+                        agent_user_id = agent_user.get('id')
+                        if agent_user_id:
+                            self.test_agent_commissions(agent_user_id)
+                            self.test_commission_settings(agent_user_id)
+                            
+                            # Test agent cannot mark commissions as paid
+                            if commission_record_ids:
+                                success, response = self.make_request('PUT', f'commissions/{commission_record_ids[0]}/pay', expected_status=403)
+                                if response and response.status_code == 403:
+                                    self.log_test("Agent Cannot Mark Paid", True, "- Correctly denied access")
+                                else:
+                                    self.log_test("Agent Cannot Mark Paid", False, f"- Expected 403, got {response.status_code if response else 'No response'}")
+                    except:
+                        pass
+                
+                # Switch back to admin token
+                self.token = admin_token
+                self.headers['Authorization'] = f'Bearer {admin_token}'
+        
         # Final dashboard stats
         self.test_dashboard_stats()
         
