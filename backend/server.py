@@ -1187,6 +1187,41 @@ async def get_documents(
     documents = await db.documents.find(query).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     return [Document(**doc) for doc in documents]
 
+@api_router.get("/documents/stats")
+async def get_document_stats(current_user: User = Depends(get_current_user)):
+    """Get document statistics"""
+    query = {}
+    if current_user.role != UserRole.ADMIN:
+        query["$or"] = [
+            {"uploaded_by": current_user.id},
+            {"is_public": True}
+        ]
+    
+    # Total documents
+    total_documents = await db.documents.count_documents(query)
+    
+    # Documents by category
+    categories = {}
+    for category in DocumentCategory:
+        count = await db.documents.count_documents({**query, "category": category.value})
+        if count > 0:
+            categories[category.value] = count
+    
+    # Recent documents
+    recent_documents = await db.documents.find(query).sort("created_at", -1).limit(10).to_list(10)
+    
+    # Total file size
+    all_docs = await db.documents.find(query).to_list(None)
+    total_size = sum(doc.get("file_size", 0) for doc in all_docs)
+    
+    return {
+        "total_documents": total_documents,
+        "categories": categories,
+        "recent_documents": [Document(**doc) for doc in recent_documents],
+        "total_size_bytes": total_size,
+        "total_size_mb": round(total_size / (1024 * 1024), 2)
+    }
+
 @api_router.get("/documents/{document_id}", response_model=Document)
 async def get_document(document_id: str, current_user: User = Depends(get_current_user)):
     """Get a specific document"""
