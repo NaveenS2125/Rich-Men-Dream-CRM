@@ -271,6 +271,7 @@ const Layout = ({ children }) => {
     { name: 'Sales Pipeline', href: '/pipeline', icon: TrendingUp },
     { name: 'Commission', href: '/commission', icon: DollarSign },
     { name: 'Communications', href: '/communications', icon: MessageSquare },
+    { name: 'Documents', href: '/documents', icon: FileText },
     { name: 'Reports', href: '/reports', icon: BarChart3 },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
