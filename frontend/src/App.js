@@ -2597,6 +2597,279 @@ const ViewingsPage = () => {
   );
 };
 
+// Commission Tracking Component
+const CommissionTrackingPage = () => {
+  const [commissions, setCommissions] = useState([]);
+  const [commissionStats, setCommissionStats] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [selectedAgent, setSelectedAgent] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const fetchCommissionStats = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`${API}/commissions/stats`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setCommissionStats(response.data);
+    } catch (error) {
+      console.error('Error fetching commission stats:', error);
+    }
+  };
+
+  const fetchCommissions = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const agentId = user.role === 'admin' && selectedAgent !== 'all' ? selectedAgent : user.id;
+      const response = await axios.get(`${API}/commissions/agent/${agentId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: statusFilter !== 'all' ? { status: statusFilter } : {}
+      });
+      setCommissions(response.data);
+    } catch (error) {
+      console.error('Error fetching commissions:', error);
+    }
+  };
+
+  const markCommissionPaid = async (commissionId) => {
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put(`${API}/commissions/${commissionId}/pay`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast({ title: "Success", description: "Commission marked as paid" });
+      fetchCommissions();
+      fetchCommissionStats();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to update commission status" });
+    }
+  };
+
+  useEffect(() => {
+    Promise.all([fetchCommissions(), fetchCommissionStats()]).finally(() => setLoading(false));
+  }, [selectedAgent, statusFilter]);
+
+  if (loading) return <div className="loading">Loading commission data...</div>;
+
+  const formatCurrency = (amount) => new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD'
+  }).format(amount || 0);
+
+  return (
+    <div className="commission-tracking-page page-container">
+      <div className="page-header">
+        <div className="header-content">
+          <h1 className="page-title">Commission Tracking</h1>
+          <p className="page-subtitle">Track and manage agent commissions</p>
+        </div>
+      </div>
+
+      {/* Commission Stats Overview */}
+      <div className="commission-stats-grid">
+        <Card className="stat-card total">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <DollarSign className="w-5 h-5" />
+              Total Commission
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{formatCurrency(commissionStats.total_commission)}</div>
+            <p className="stat-label">All time earnings</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card pending">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Clock className="w-5 h-5" />
+              Pending
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{formatCurrency(commissionStats.total_pending)}</div>
+            <p className="stat-label">Awaiting payment</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card paid">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <CheckCircle className="w-5 h-5" />
+              Paid
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{formatCurrency(commissionStats.total_paid)}</div>
+            <p className="stat-label">Already paid out</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card rate">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Target className="w-5 h-5" />
+              Avg Rate
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">3.5%</div>
+            <p className="stat-label">Average commission rate</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Commission Chart */}
+      {commissionStats.monthly_data && (
+        <Card className="commission-chart-card">
+          <CardHeader>
+            <CardTitle>Commission Trends</CardTitle>
+            <p className="text-sm text-muted-foreground">Monthly commission earnings</p>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <AreaChart data={commissionStats.monthly_data}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="month" />
+                <YAxis />
+                <Tooltip formatter={(value) => formatCurrency(value)} />
+                <Area 
+                  type="monotone" 
+                  dataKey="commission" 
+                  stroke="#8884d8" 
+                  fill="url(#commissionGradient)" 
+                />
+                <defs>
+                  <linearGradient id="commissionGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#8884d8" stopOpacity={0.8}/>
+                    <stop offset="95%" stopColor="#8884d8" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+              </AreaChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Filters */}
+      <div className="commission-filters">
+        <div className="filter-group">
+          <Label>Status Filter</Label>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="paid">Paid</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {user.role === 'admin' && (
+          <div className="filter-group">
+            <Label>Agent Filter</Label>
+            <Select value={selectedAgent} onValueChange={setSelectedAgent}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Agents</SelectItem>
+                {/* Add actual agents here based on data */}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
+      {/* Commission Records Table */}
+      <Card className="commission-table-card">
+        <CardHeader>
+          <CardTitle>Commission Records</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            {commissions.length} record{commissions.length !== 1 ? 's' : ''} found
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="commission-table">
+            <div className="table-header">
+              <div>Deal</div>
+              <div>Amount</div>
+              <div>Rate</div>
+              <div>Status</div>
+              <div>Date</div>
+              {user.role === 'admin' && <div>Actions</div>}
+            </div>
+            
+            {commissions.length === 0 ? (
+              <div className="table-empty">
+                <DollarSign className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No Commission Records</h3>
+                <p className="text-muted-foreground">Commission records will appear here when deals are closed.</p>
+              </div>
+            ) : (
+              commissions.map((commission) => (
+                <div key={commission.id} className="table-row">
+                  <div className="commission-deal">
+                    <p className="font-medium">Deal #{commission.deal_id.slice(-8)}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Value: {formatCurrency(commission.deal_value)}
+                    </p>
+                  </div>
+                  
+                  <div className="commission-amount">
+                    <span className="font-semibold">{formatCurrency(commission.amount)}</span>
+                  </div>
+                  
+                  <div className="commission-rate">
+                    {(commission.rate * 100).toFixed(1)}%
+                  </div>
+                  
+                  <div className="commission-status">
+                    <Badge 
+                      className={`status-badge ${commission.status}`}
+                      variant={commission.status === 'paid' ? 'success' : 'secondary'}
+                    >
+                      {commission.status}
+                    </Badge>
+                  </div>
+                  
+                  <div className="commission-date">
+                    <p>{new Date(commission.created_at).toLocaleDateString()}</p>
+                    {commission.paid_date && (
+                      <p className="text-sm text-muted-foreground">
+                        Paid: {new Date(commission.paid_date).toLocaleDateString()}
+                      </p>
+                    )}
+                  </div>
+                  
+                  {user.role === 'admin' && (
+                    <div className="commission-actions">
+                      {commission.status === 'pending' && (
+                        <Button 
+                          size="sm" 
+                          onClick={() => markCommissionPaid(commission.id)}
+                          className="mark-paid-btn"
+                        >
+                          Mark Paid
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
 // Sales Pipeline Component
 const SalesPipelinePage = () => {
   const [deals, setDeals] = useState([]);
