@@ -479,6 +479,57 @@ class RichMenDreamCRMTester:
         # Test dashboard stats after adding properties
         self.test_dashboard_stats()
         
+        print("\n📅 Testing Viewing Management APIs...")
+        
+        # Test getting viewings (should be empty initially)
+        self.test_get_viewings()
+        
+        # Test creating viewings with comprehensive data
+        created_viewing_id = None
+        if created_lead_id and created_property_id:
+            # Create viewing for tomorrow at 10:00 AM
+            from datetime import datetime, timedelta
+            tomorrow = datetime.now() + timedelta(days=1)
+            viewing_data = {
+                "lead_id": created_lead_id,
+                "property_id": created_property_id,
+                "agent_id": "demo-agent-id",  # This will be set by the backend
+                "scheduled_date": tomorrow.replace(hour=10, minute=0, second=0, microsecond=0).isoformat(),
+                "notes": "Client interested in the city view and modern amenities"
+            }
+            
+            success, created_viewing = self.test_create_viewing(viewing_data)
+            if success and created_viewing:
+                created_viewing_id = created_viewing['id']
+                
+                # Create additional viewings for testing
+                afternoon_viewing = {
+                    "lead_id": self.created_leads[1] if len(self.created_leads) > 1 else created_lead_id,
+                    "property_id": self.created_properties[1] if len(self.created_properties) > 1 else created_property_id,
+                    "agent_id": "demo-agent-id",
+                    "scheduled_date": tomorrow.replace(hour=14, minute=30, second=0, microsecond=0).isoformat(),
+                    "notes": "Afternoon viewing for family home"
+                }
+                self.test_create_viewing(afternoon_viewing)
+                
+                # Create viewing for next day
+                next_day = tomorrow + timedelta(days=1)
+                next_day_viewing = {
+                    "lead_id": self.created_leads[2] if len(self.created_leads) > 2 else created_lead_id,
+                    "property_id": created_property_id,
+                    "agent_id": "demo-agent-id",
+                    "scheduled_date": next_day.replace(hour=11, minute=0, second=0, microsecond=0).isoformat(),
+                    "notes": "Next day viewing for luxury property"
+                }
+                self.test_create_viewing(next_day_viewing)
+        
+        # Test getting viewings after creation
+        self.test_get_viewings()
+        
+        # Test updating viewing status
+        if created_viewing_id:
+            self.test_update_viewing(created_viewing_id, {"status": "completed"})
+        
         print("\n🔄 Testing Integration Features...")
         
         # Test lead-property matching (reverse matching)
