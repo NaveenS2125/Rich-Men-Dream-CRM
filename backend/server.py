@@ -1545,7 +1545,7 @@ async def get_agents_ranking(
             response = await get_agent_performance(agent["id"], period_days, current_user)
             rankings.append(AgentRanking(
                 agent_id=agent["id"],
-                agent_name=f"{agent['first_name']} {agent['last_name']}",
+                agent_name=agent.get('name', 'Unknown Agent'),
                 rank=0,  # Will be set after sorting
                 score=response.overall_score,
                 metrics={
