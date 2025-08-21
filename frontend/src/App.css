@@ -1589,3 +1589,371 @@ body {
     gap: 0.5rem;
   }
 }
+
+/* Viewing Scheduler Styles */
+.viewings-page {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.viewings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 2rem;
+}
+
+.viewings-actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.schedule-viewing-btn {
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  border: none;
+  border-radius: 12px;
+  font-weight: 600;
+  padding: 0.75rem 1.5rem;
+  transition: all 0.2s ease;
+  color: white;
+}
+
+.schedule-viewing-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(139, 92, 246, 0.4);
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+}
+
+.viewings-filters {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  align-items: center;
+}
+
+/* Calendar Container */
+.calendar-container {
+  display: grid;
+  grid-template-columns: 400px 1fr;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.calendar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.calendar-card {
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
+.calendar-widget {
+  width: 100%;
+}
+
+.upcoming-viewings-card {
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
+.empty-upcoming {
+  text-align: center;
+  padding: 2rem 1rem;
+}
+
+.upcoming-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.upcoming-item {
+  display: flex;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--muted);
+  transition: all 0.2s ease;
+}
+
+.upcoming-item:hover {
+  background: var(--accent);
+}
+
+.viewing-time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 80px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.viewing-details {
+  flex: 1;
+}
+
+/* Day Schedule */
+.day-schedule {
+  flex: 1;
+}
+
+.day-schedule-card {
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  min-height: 600px;
+}
+
+.empty-day {
+  text-align: center;
+  padding: 4rem 2rem;
+}
+
+.day-viewings {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.viewing-time-slot {
+  display: flex;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-radius: 16px;
+  background: var(--muted);
+  border-left: 4px solid var(--primary);
+  transition: all 0.3s ease;
+}
+
+.viewing-time-slot:hover {
+  background: var(--accent);
+  transform: translateX(4px);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+}
+
+.time-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 100px;
+}
+
+.viewing-time-display {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.viewing-details {
+  flex: 1;
+}
+
+.viewing-notes {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  background: var(--background);
+  border-radius: 8px;
+  font-style: italic;
+}
+
+.viewing-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.status-select-mini {
+  width: auto;
+  font-size: 0.875rem;
+  height: 32px;
+}
+
+/* List View */
+.viewings-list {
+  margin-top: 2rem;
+}
+
+.viewings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  gap: 1.5rem;
+}
+
+.viewing-card {
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s ease;
+}
+
+.viewing-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+}
+
+.viewing-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+}
+
+.viewing-date-time {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.viewing-participants {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.participant {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--muted);
+  border-radius: 12px;
+}
+
+.viewing-card-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.status-select-card {
+  width: 150px;
+  font-size: 0.875rem;
+  height: 36px;
+}
+
+.card-action-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Viewing Form Dialog */
+.viewing-dialog {
+  max-width: 600px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.viewing-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Responsive Design for Viewings */
+@media (max-width: 1024px) {
+  .calendar-container {
+    grid-template-columns: 1fr;
+  }
+  
+  .calendar-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+  
+  .viewings-grid {
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  }
+  
+  .viewings-header {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: stretch;
+  }
+  
+  .viewings-actions {
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 768px) {
+  .viewings-page {
+    padding: 1rem;
+  }
+  
+  .calendar-container {
+    grid-template-columns: 1fr;
+  }
+  
+  .calendar-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  .viewings-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .viewing-time-slot {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  .time-info {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    min-width: auto;
+  }
+  
+  .viewing-participants {
+    gap: 0.75rem;
+  }
+  
+  .participant {
+    padding: 0.5rem;
+  }
+  
+  .viewing-card-actions {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: stretch;
+  }
+  
+  .card-action-buttons {
+    justify-content: center;
+  }
+  
+  .view-toggle {
+    flex: 1;
+  }
+  
+  .view-toggle button {
+    flex: 1;
+  }
+}
