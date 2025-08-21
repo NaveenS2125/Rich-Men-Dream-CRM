@@ -1319,4 +1319,703 @@ const App = () => {
   );
 };
 
+// Property Management Component
+const PropertiesPage = () => {
+  const [properties, setProperties] = useState([]);
+  const [leads, setLeads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [priceRange, setPriceRange] = useState({ min: '', max: '' });
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingProperty, setEditingProperty] = useState(null);
+  const [showMatchingLeads, setShowMatchingLeads] = useState(null);
+  const [matchedLeads, setMatchedLeads] = useState([]);
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    property_type: '',
+    price: '',
+    address: '',
+    city: '',
+    state: '',
+    zip_code: '',
+    bedrooms: '',
+    bathrooms: '',
+    square_feet: '',
+    lot_size: '',
+    year_built: '',
+    features: []
+  });
+
+  const propertyTypes = [
+    { value: 'apartment', label: 'Apartment' },
+    { value: 'house', label: 'House' },
+    { value: 'condo', label: 'Condo' },
+    { value: 'townhouse', label: 'Townhouse' },
+    { value: 'commercial', label: 'Commercial' }
+  ];
+
+  const propertyStatuses = [
+    { value: 'available', label: 'Available', color: 'bg-green-100 text-green-800' },
+    { value: 'under_contract', label: 'Under Contract', color: 'bg-yellow-100 text-yellow-800' },
+    { value: 'sold', label: 'Sold', color: 'bg-gray-100 text-gray-800' }
+  ];
+
+  const commonFeatures = [
+    'Swimming Pool', 'Garage', 'Garden', 'Balcony', 'Terrace', 
+    'Fireplace', 'Gym', 'Security System', 'Air Conditioning', 
+    'Heating', 'Dishwasher', 'Washer/Dryer', 'Walk-in Closet', 
+    'Hardwood Floors', 'Updated Kitchen', 'Master Suite'
+  ];
+
+  const fetchProperties = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/properties`);
+      setProperties(response.data);
+    } catch (error) {
+      toast({
+        title: "Error loading properties",
+        description: "Failed to fetch properties data",
+        variant: "destructive",
+      });
+    }
+    setLoading(false);
+  };
+
+  const fetchLeads = async () => {
+    try {
+      const response = await axios.get(`${API}/leads`);
+      setLeads(response.data);
+    } catch (error) {
+      console.error('Error fetching leads:', error);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const propertyData = {
+        ...formData,
+        price: formData.price ? parseFloat(formData.price) : 0,
+        bedrooms: formData.bedrooms ? parseInt(formData.bedrooms) : 0,
+        bathrooms: formData.bathrooms ? parseFloat(formData.bathrooms) : 0,
+        square_feet: formData.square_feet ? parseInt(formData.square_feet) : null,
+        lot_size: formData.lot_size ? parseFloat(formData.lot_size) : null,
+        year_built: formData.year_built ? parseInt(formData.year_built) : null,
+      };
+
+      if (editingProperty) {
+        await axios.put(`${API}/properties/${editingProperty.id}`, propertyData);
+        toast({
+          title: "Property updated",
+          description: "Property has been updated successfully",
+        });
+      } else {
+        await axios.post(`${API}/properties`, propertyData);
+        toast({
+          title: "Property created",
+          description: "New property has been added successfully",
+        });
+      }
+
+      resetForm();
+      fetchProperties();
+    } catch (error) {
+      toast({
+        title: editingProperty ? "Error updating property" : "Error creating property",
+        description: error.response?.data?.detail || "Something went wrong",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      title: '',
+      description: '',
+      property_type: '',
+      price: '',
+      address: '',
+      city: '',
+      state: '',
+      zip_code: '',
+      bedrooms: '',
+      bathrooms: '',
+      square_feet: '',
+      lot_size: '',
+      year_built: '',
+      features: []
+    });
+    setShowAddForm(false);
+    setEditingProperty(null);
+  };
+
+  const handleEdit = (property) => {
+    setEditingProperty(property);
+    setFormData({
+      title: property.title || '',
+      description: property.description || '',
+      property_type: property.property_type || '',
+      price: property.price || '',
+      address: property.address || '',
+      city: property.city || '',
+      state: property.state || '',
+      zip_code: property.zip_code || '',
+      bedrooms: property.bedrooms || '',
+      bathrooms: property.bathrooms || '',
+      square_feet: property.square_feet || '',
+      lot_size: property.lot_size || '',
+      year_built: property.year_built || '',
+      features: property.features || []
+    });
+    setShowAddForm(true);
+  };
+
+  const handleDelete = async (propertyId) => {
+    if (!window.confirm('Are you sure you want to delete this property?')) return;
+    
+    try {
+      await axios.delete(`${API}/properties/${propertyId}`);
+      toast({
+        title: "Property deleted",
+        description: "Property has been deleted successfully",
+      });
+      fetchProperties();
+    } catch (error) {
+      toast({
+        title: "Error deleting property",
+        description: "Failed to delete property",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStatusUpdate = async (propertyId, newStatus) => {
+    try {
+      await axios.put(`${API}/properties/${propertyId}`, { status: newStatus });
+      toast({
+        title: "Status updated",
+        description: "Property status has been updated",
+      });
+      fetchProperties();
+    } catch (error) {
+      toast({
+        title: "Error updating status",
+        description: "Failed to update property status",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleShowMatchingLeads = async (property) => {
+    try {
+      const response = await axios.get(`${API}/properties/match-leads/${property.id}`);
+      setMatchedLeads(response.data);
+      setShowMatchingLeads(property);
+    } catch (error) {
+      toast({
+        title: "Error finding matching leads",
+        description: "Failed to find matching leads for this property",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleFeatureToggle = (feature) => {
+    setFormData(prev => ({
+      ...prev,
+      features: prev.features.includes(feature)
+        ? prev.features.filter(f => f !== feature)
+        : [...prev.features, feature]
+    }));
+  };
+
+  useEffect(() => {
+    fetchProperties();
+    fetchLeads();
+  }, []);
+
+  const filteredProperties = properties.filter(property => {
+    const matchesSearch = 
+      property.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      property.address.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      property.city.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesType = typeFilter === 'all' || property.property_type === typeFilter;
+    const matchesStatus = statusFilter === 'all' || property.status === statusFilter;
+    
+    const matchesPrice = 
+      (priceRange.min === '' || property.price >= parseFloat(priceRange.min)) &&
+      (priceRange.max === '' || property.price <= parseFloat(priceRange.max));
+    
+    return matchesSearch && matchesType && matchesStatus && matchesPrice;
+  });
+
+  if (loading) return <div className="loading">Loading properties...</div>;
+
+  return (
+    <div className="properties-page">
+      <div className="properties-header">
+        <div>
+          <h1 className="page-title">Property Management</h1>
+          <p className="page-subtitle">Manage your real estate property listings</p>
+        </div>
+        <Button 
+          onClick={() => {
+            resetForm();
+            setShowAddForm(true);
+          }}
+          className="add-property-btn"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          Add New Property
+        </Button>
+      </div>
+
+      {/* Enhanced Filters */}
+      <div className="properties-filters">
+        <div className="search-filter">
+          <Search className="w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search properties by title, address, or city..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="search-input"
+          />
+        </div>
+        
+        <Select value={typeFilter} onValueChange={setTypeFilter}>
+          <SelectTrigger className="filter-select">
+            <SelectValue placeholder="Property Type" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Types</SelectItem>
+            {propertyTypes.map(type => (
+              <SelectItem key={type.value} value={type.value}>
+                {type.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="filter-select">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            {propertyStatuses.map(status => (
+              <SelectItem key={status.value} value={status.value}>
+                {status.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <div className="price-filter">
+          <Input
+            placeholder="Min Price"
+            type="number"
+            value={priceRange.min}
+            onChange={(e) => setPriceRange(prev => ({...prev, min: e.target.value}))}
+            className="price-input"
+          />
+          <Input
+            placeholder="Max Price"
+            type="number"
+            value={priceRange.max}
+            onChange={(e) => setPriceRange(prev => ({...prev, max: e.target.value}))}
+            className="price-input"
+          />
+        </div>
+      </div>
+
+      {/* Properties Grid */}
+      <div className="properties-grid">
+        {filteredProperties.length === 0 ? (
+          <div className="empty-state">
+            <Building2 className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-xl font-semibold mb-2">No properties found</h3>
+            <p className="text-muted-foreground mb-4">
+              {searchTerm || typeFilter !== 'all' || statusFilter !== 'all' || priceRange.min || priceRange.max
+                ? 'Try adjusting your search criteria or filters'
+                : 'Start by adding your first property to the system'
+              }
+            </p>
+            <Button onClick={() => setShowAddForm(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add Your First Property
+            </Button>
+          </div>
+        ) : (
+          filteredProperties.map((property) => {
+            const statusOption = propertyStatuses.find(s => s.value === property.status) || propertyStatuses[0];
+            return (
+              <Card key={property.id} className="property-card">
+                <div className="property-image-container">
+                  <div className="property-image-placeholder">
+                    <Building2 className="w-16 h-16 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">Property Image</p>
+                  </div>
+                  <div className="property-status-badge">
+                    <Badge className={statusOption.color}>
+                      {statusOption.label}
+                    </Badge>
+                  </div>
+                  <div className="property-actions-overlay">
+                    <Button variant="secondary" size="sm" onClick={() => handleEdit(property)}>
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => handleShowMatchingLeads(property)}>
+                      <Users className="w-4 h-4" />
+                    </Button>
+                    <Button variant="destructive" size="sm" onClick={() => handleDelete(property.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+
+                <CardContent className="p-6">
+                  <div className="property-header">
+                    <h3 className="text-lg font-semibold">{property.title}</h3>
+                    <div className="property-price">
+                      <DollarSign className="w-5 h-5" />
+                      <span className="text-xl font-bold">{property.price.toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  <div className="property-location">
+                    <MapPin className="w-4 h-4" />
+                    <span>{property.address}, {property.city}, {property.state}</span>
+                  </div>
+
+                  <div className="property-specs">
+                    <div className="spec-item">
+                      <Bed className="w-4 h-4" />
+                      <span>{property.bedrooms} Bed</span>
+                    </div>
+                    <div className="spec-item">
+                      <Bath className="w-4 h-4" />
+                      <span>{property.bathrooms} Bath</span>
+                    </div>
+                    {property.square_feet && (
+                      <div className="spec-item">
+                        <Square className="w-4 h-4" />
+                        <span>{property.square_feet.toLocaleString()} sq ft</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="property-type">
+                    <Badge variant="outline">
+                      {propertyTypes.find(t => t.value === property.property_type)?.label || property.property_type}
+                    </Badge>
+                  </div>
+
+                  {property.description && (
+                    <p className="property-description">{property.description}</p>
+                  )}
+
+                  {property.features && property.features.length > 0 && (
+                    <div className="property-features">
+                      <p className="features-title">Features:</p>
+                      <div className="features-list">
+                        {property.features.slice(0, 3).map((feature, index) => (
+                          <span key={index} className="feature-tag">{feature}</span>
+                        ))}
+                        {property.features.length > 3 && (
+                          <span className="feature-more">+{property.features.length - 3} more</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="property-footer">
+                    <div className="property-dates">
+                      <span className="text-xs text-muted-foreground">
+                        Added {new Date(property.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div className="property-quick-actions">
+                      <Select
+                        value={property.status}
+                        onValueChange={(value) => handleStatusUpdate(property.id, value)}
+                      >
+                        <SelectTrigger className="status-select-small">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {propertyStatuses.map(status => (
+                            <SelectItem key={status.value} value={status.value}>
+                              {status.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })
+        )}
+      </div>
+
+      {/* Add/Edit Property Dialog */}
+      <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
+        <DialogContent className="property-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {editingProperty ? 'Edit Property' : 'Add New Property'}
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="property-form">
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="title">Property Title *</Label>
+                <Input
+                  id="title"
+                  value={formData.title}
+                  onChange={(e) => setFormData({...formData, title: e.target.value})}
+                  placeholder="e.g., Modern Downtown Condo"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="property_type">Property Type *</Label>
+                <Select 
+                  value={formData.property_type} 
+                  onValueChange={(value) => setFormData({...formData, property_type: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select property type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {propertyTypes.map(type => (
+                      <SelectItem key={type.value} value={type.value}>
+                        {type.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                value={formData.description}
+                onChange={(e) => setFormData({...formData, description: e.target.value})}
+                placeholder="Describe the property features, amenities, etc..."
+                rows={3}
+              />
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="price">Price *</Label>
+                <Input
+                  id="price"
+                  type="number"
+                  value={formData.price}
+                  onChange={(e) => setFormData({...formData, price: e.target.value})}
+                  placeholder="450000"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="year_built">Year Built</Label>
+                <Input
+                  id="year_built"
+                  type="number"
+                  value={formData.year_built}
+                  onChange={(e) => setFormData({...formData, year_built: e.target.value})}
+                  placeholder="2020"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="address">Address *</Label>
+              <Input
+                id="address"
+                value={formData.address}
+                onChange={(e) => setFormData({...formData, address: e.target.value})}
+                placeholder="123 Main Street"
+                required
+              />
+            </div>
+
+            <div className="form-grid-three">
+              <div className="form-group">
+                <Label htmlFor="city">City *</Label>
+                <Input
+                  id="city"
+                  value={formData.city}
+                  onChange={(e) => setFormData({...formData, city: e.target.value})}
+                  placeholder="New York"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="state">State *</Label>
+                <Input
+                  id="state"
+                  value={formData.state}
+                  onChange={(e) => setFormData({...formData, state: e.target.value})}
+                  placeholder="NY"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="zip_code">ZIP Code *</Label>
+                <Input
+                  id="zip_code"
+                  value={formData.zip_code}
+                  onChange={(e) => setFormData({...formData, zip_code: e.target.value})}
+                  placeholder="10001"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="form-grid-four">
+              <div className="form-group">
+                <Label htmlFor="bedrooms">Bedrooms *</Label>
+                <Input
+                  id="bedrooms"
+                  type="number"
+                  value={formData.bedrooms}
+                  onChange={(e) => setFormData({...formData, bedrooms: e.target.value})}
+                  placeholder="2"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="bathrooms">Bathrooms *</Label>
+                <Input
+                  id="bathrooms"
+                  type="number"
+                  step="0.5"
+                  value={formData.bathrooms}
+                  onChange={(e) => setFormData({...formData, bathrooms: e.target.value})}
+                  placeholder="2.5"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="square_feet">Square Feet</Label>
+                <Input
+                  id="square_feet"
+                  type="number"
+                  value={formData.square_feet}
+                  onChange={(e) => setFormData({...formData, square_feet: e.target.value})}
+                  placeholder="1200"
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="lot_size">Lot Size (acres)</Label>
+                <Input
+                  id="lot_size"
+                  type="number"
+                  step="0.01"
+                  value={formData.lot_size}
+                  onChange={(e) => setFormData({...formData, lot_size: e.target.value})}
+                  placeholder="0.25"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <Label>Features</Label>
+              <div className="features-selector">
+                {commonFeatures.map((feature) => (
+                  <Button
+                    key={feature}
+                    type="button"
+                    variant={formData.features.includes(feature) ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handleFeatureToggle(feature)}
+                    className="feature-toggle"
+                  >
+                    {feature}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                {editingProperty ? 'Update Property' : 'Add Property'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Matching Leads Dialog */}
+      <Dialog open={!!showMatchingLeads} onOpenChange={() => setShowMatchingLeads(null)}>
+        <DialogContent className="matching-leads-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              Matching Leads for {showMatchingLeads?.title}
+            </DialogTitle>
+          </DialogHeader>
+          
+          {matchedLeads.length === 0 ? (
+            <div className="empty-matches">
+              <Users className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+              <p className="text-muted-foreground text-center">No matching leads found for this property</p>
+            </div>
+          ) : (
+            <div className="matching-leads-list">
+              {matchedLeads.map((lead) => (
+                <div key={lead.id} className="matching-lead-item">
+                  <div className="lead-info">
+                    <h4 className="font-medium">{lead.first_name} {lead.last_name}</h4>
+                    <p className="text-sm text-muted-foreground">{lead.email}</p>
+                    {lead.phone && <p className="text-sm text-muted-foreground">{lead.phone}</p>}
+                  </div>
+                  <div className="lead-details">
+                    {(lead.budget_min || lead.budget_max) && (
+                      <div className="budget-match">
+                        <DollarSign className="w-4 h-4" />
+                        <span className="text-sm">
+                          ${lead.budget_min?.toLocaleString() || '0'} - ${lead.budget_max?.toLocaleString() || 'No max'}
+                        </span>
+                      </div>
+                    )}
+                    {lead.preferred_location && (
+                      <div className="location-match">
+                        <MapPin className="w-4 h-4" />
+                        <span className="text-sm">{lead.preferred_location}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="lead-actions">
+                    <Button size="sm" variant="outline">
+                      Contact
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
 export default App;
