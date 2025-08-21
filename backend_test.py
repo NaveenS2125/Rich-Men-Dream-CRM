@@ -147,6 +147,123 @@ class RichMenDreamCRMTester:
         else:
             return self.log_test("Update Lead", False, f"- Status: {response.status_code if response else 'No response'}")
 
+    def test_create_property(self, property_data):
+        """Test creating a new property"""
+        success, response = self.make_request('POST', 'properties', property_data, 200)
+        
+        if success and response:
+            try:
+                created_property = response.json()
+                if 'id' in created_property:
+                    self.created_properties.append(created_property['id'])
+                    return self.log_test(
+                        f"Create Property ({property_data['title']})", 
+                        True, 
+                        f"- ID: {created_property['id']}"
+                    ), created_property
+                else:
+                    return self.log_test("Create Property", False, "- No ID in response"), None
+            except:
+                return self.log_test("Create Property", False, "- Invalid JSON response"), None
+        else:
+            return self.log_test("Create Property", False, f"- Status: {response.status_code if response else 'No response'}"), None
+
+    def test_get_properties(self):
+        """Test getting all properties"""
+        success, response = self.make_request('GET', 'properties')
+        
+        if success and response:
+            try:
+                properties = response.json()
+                return self.log_test("Get All Properties", True, f"- Found {len(properties)} properties")
+            except:
+                return self.log_test("Get All Properties", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get All Properties", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_get_property_by_id(self, property_id):
+        """Test getting a specific property by ID"""
+        success, response = self.make_request('GET', f'properties/{property_id}')
+        
+        if success and response:
+            try:
+                property_data = response.json()
+                return self.log_test("Get Property by ID", True, f"- Property: {property_data.get('title', '')}")
+            except:
+                return self.log_test("Get Property by ID", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get Property by ID", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_update_property(self, property_id, update_data):
+        """Test updating a property"""
+        success, response = self.make_request('PUT', f'properties/{property_id}', update_data)
+        
+        if success and response:
+            try:
+                updated_property = response.json()
+                return self.log_test("Update Property", True, f"- Updated: {list(update_data.keys())}")
+            except:
+                return self.log_test("Update Property", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Update Property", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_property_filters(self):
+        """Test property filtering functionality"""
+        # Test filtering by property type
+        success, response = self.make_request('GET', 'properties?property_type=apartment')
+        if success and response:
+            try:
+                properties = response.json()
+                self.log_test("Filter Properties by Type", True, f"- Found {len(properties)} apartments")
+            except:
+                self.log_test("Filter Properties by Type", False, "- Invalid JSON response")
+        else:
+            self.log_test("Filter Properties by Type", False, f"- Status: {response.status_code if response else 'No response'}")
+
+        # Test filtering by price range
+        success, response = self.make_request('GET', 'properties?min_price=500000&max_price=1000000')
+        if success and response:
+            try:
+                properties = response.json()
+                self.log_test("Filter Properties by Price Range", True, f"- Found {len(properties)} properties in range")
+            except:
+                self.log_test("Filter Properties by Price Range", False, "- Invalid JSON response")
+        else:
+            self.log_test("Filter Properties by Price Range", False, f"- Status: {response.status_code if response else 'No response'}")
+
+        # Test filtering by city
+        success, response = self.make_request('GET', 'properties?city=New York')
+        if success and response:
+            try:
+                properties = response.json()
+                self.log_test("Filter Properties by City", True, f"- Found {len(properties)} properties in New York")
+            except:
+                self.log_test("Filter Properties by City", False, "- Invalid JSON response")
+        else:
+            self.log_test("Filter Properties by City", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_property_lead_matching(self, property_id):
+        """Test property to lead matching"""
+        success, response = self.make_request('GET', f'properties/match-leads/{property_id}')
+        
+        if success and response:
+            try:
+                matched_leads = response.json()
+                return self.log_test("Property-Lead Matching", True, f"- Found {len(matched_leads)} matching leads")
+            except:
+                return self.log_test("Property-Lead Matching", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Property-Lead Matching", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_delete_property(self, property_id):
+        """Test deleting a property"""
+        success, response = self.make_request('DELETE', f'properties/{property_id}', expected_status=200)
+        
+        if success:
+            return self.log_test("Delete Property", True, f"- Property {property_id} deleted")
+        else:
+            return self.log_test("Delete Property", False, f"- Status: {response.status_code if response else 'No response'}")
+
     def test_dashboard_stats(self):
         """Test dashboard statistics"""
         success, response = self.make_request('GET', 'dashboard/stats')
