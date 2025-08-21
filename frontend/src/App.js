@@ -2605,6 +2605,515 @@ const ViewingsPage = () => {
   );
 };
 
+// Communications Component
+const CommunicationsPage = () => {
+  const [activeTab, setActiveTab] = useState('emails');
+  const [emails, setEmails] = useState([]);
+  const [callLogs, setCallLogs] = useState([]);
+  const [commStats, setCommStats] = useState({});
+  const [showEmailCompose, setShowEmailCompose] = useState(false);
+  const [showCallLog, setShowCallLog] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [emailForm, setEmailForm] = useState({
+    recipient_emails: '',
+    cc_emails: '',
+    subject: '',
+    body: '',
+    lead_id: ''
+  });
+
+  const [callForm, setCallForm] = useState({
+    contact_phone: '',
+    contact_name: '',
+    lead_id: '',
+    call_type: 'outbound',
+    duration_minutes: '',
+    notes: '',
+    outcome: 'completed'
+  });
+
+  const fetchCommunications = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const headers = { Authorization: `Bearer ${token}` };
+
+      const [emailsRes, callsRes, statsRes] = await Promise.all([
+        axios.get(`${API}/emails`, { headers }),
+        axios.get(`${API}/calls`, { headers }),
+        axios.get(`${API}/communications/stats`, { headers })
+      ]);
+
+      setEmails(emailsRes.data);
+      setCallLogs(callsRes.data);
+      setCommStats(statsRes.data);
+    } catch (error) {
+      console.error('Error fetching communications:', error);
+      toast({ title: "Error", description: "Failed to load communications" });
+    }
+  };
+
+  const sendEmail = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('token');
+      const emailData = {
+        ...emailForm,
+        recipient_emails: emailForm.recipient_emails.split(',').map(e => e.trim()),
+        cc_emails: emailForm.cc_emails ? emailForm.cc_emails.split(',').map(e => e.trim()) : []
+      };
+
+      await axios.post(`${API}/emails`, emailData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      toast({ title: "Success", description: "Email sent successfully" });
+      setShowEmailCompose(false);
+      setEmailForm({
+        recipient_emails: '',
+        cc_emails: '',
+        subject: '',
+        body: '',
+        lead_id: ''
+      });
+      fetchCommunications();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to send email" });
+    }
+  };
+
+  const logCall = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('token');
+      const callData = {
+        ...callForm,
+        duration_minutes: callForm.duration_minutes ? parseInt(callForm.duration_minutes) : null
+      };
+
+      await axios.post(`${API}/calls`, callData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      toast({ title: "Success", description: "Call logged successfully" });
+      setShowCallLog(false);
+      setCallForm({
+        contact_phone: '',
+        contact_name: '',
+        lead_id: '',
+        call_type: 'outbound',
+        duration_minutes: '',
+        notes: '',
+        outcome: 'completed'
+      });
+      fetchCommunications();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to log call" });
+    }
+  };
+
+  useEffect(() => {
+    fetchCommunications().finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return <div className="loading">Loading communications...</div>;
+
+  const formatDateTime = (dateString) => {
+    return new Date(dateString).toLocaleString();
+  };
+
+  const formatDuration = (minutes) => {
+    if (!minutes) return 'N/A';
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+  };
+
+  return (
+    <div className="communications-page page-container">
+      <div className="page-header">
+        <div className="header-content">
+          <h1 className="page-title">Communications</h1>
+          <p className="page-subtitle">Manage emails, calls, and client communications</p>
+        </div>
+        <div className="header-actions">
+          <Button onClick={() => setShowEmailCompose(true)} className="action-btn primary">
+            <Mail className="w-4 h-4" />
+            Compose Email
+          </Button>
+          <Button onClick={() => setShowCallLog(true)} className="action-btn secondary">
+            <Phone className="w-4 h-4" />
+            Log Call
+          </Button>
+        </div>
+      </div>
+
+      {/* Communication Stats */}
+      <div className="comm-stats-grid">
+        <Card className="stat-card emails">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Mail className="w-5 h-5" />
+              Emails
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{commStats.email_stats?.total || 0}</div>
+            <p className="stat-label">
+              {commStats.email_stats?.sent || 0} sent, {commStats.email_stats?.unread || 0} unread
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card calls">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Phone className="w-5 h-5" />
+              Calls
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">{commStats.call_stats?.total || 0}</div>
+            <p className="stat-label">
+              {commStats.call_stats?.outbound || 0} outbound, {commStats.call_stats?.missed || 0} missed
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card activity">
+          <CardHeader className="stat-header">
+            <CardTitle className="stat-title">
+              <Activity className="w-5 h-5" />
+              Recent Activity
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="stat-content">
+            <div className="stat-value">
+              {(commStats.recent_emails?.length || 0) + (commStats.recent_calls?.length || 0)}
+            </div>
+            <p className="stat-label">Recent communications</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="comm-tabs">
+        <TabsList className="tabs-list">
+          <TabsTrigger value="emails" className="tab-trigger">
+            <Mail className="w-4 h-4" />
+            Emails ({emails.length})
+          </TabsTrigger>
+          <TabsTrigger value="calls" className="tab-trigger">
+            <Phone className="w-4 h-4" />
+            Call Logs ({callLogs.length})
+          </TabsTrigger>
+          <TabsTrigger value="activity" className="tab-trigger">
+            <Activity className="w-4 h-4" />
+            Recent Activity
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="emails" className="tab-content">
+          <Card>
+            <CardHeader>
+              <CardTitle>Email Messages</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {emails.length} email{emails.length !== 1 ? 's' : ''} found
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="emails-list">
+                {emails.length === 0 ? (
+                  <div className="empty-state">
+                    <Mail className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">No Emails</h3>
+                    <p className="text-muted-foreground mb-4">Start communicating with your leads and clients.</p>
+                    <Button onClick={() => setShowEmailCompose(true)}>
+                      <Mail className="w-4 h-4" />
+                      Compose First Email
+                    </Button>
+                  </div>
+                ) : (
+                  emails.map((email) => (
+                    <div key={email.id} className={`email-item ${email.is_read ? 'read' : 'unread'}`}>
+                      <div className="email-header">
+                        <div className="email-from">
+                          <span className="font-medium">{email.sender_email}</span>
+                          <span className="email-direction">{email.email_type}</span>
+                        </div>
+                        <div className="email-date">{formatDateTime(email.created_at)}</div>
+                      </div>
+                      <div className="email-subject">{email.subject}</div>
+                      <div className="email-recipients">
+                        To: {email.recipient_emails.join(', ')}
+                      </div>
+                      <div className="email-body">{email.body.substring(0, 200)}...</div>
+                      {!email.is_read && email.email_type === 'inbound' && (
+                        <Badge className="unread-badge">Unread</Badge>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="calls" className="tab-content">
+          <Card>
+            <CardHeader>
+              <CardTitle>Call Logs</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {callLogs.length} call log{callLogs.length !== 1 ? 's' : ''} found
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="calls-list">
+                {callLogs.length === 0 ? (
+                  <div className="empty-state">
+                    <Phone className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">No Call Logs</h3>
+                    <p className="text-muted-foreground mb-4">Keep track of all your client calls.</p>
+                    <Button onClick={() => setShowCallLog(true)}>
+                      <Phone className="w-4 h-4" />
+                      Log First Call
+                    </Button>
+                  </div>
+                ) : (
+                  callLogs.map((call) => (
+                    <div key={call.id} className="call-item">
+                      <div className="call-header">
+                        <div className="call-contact">
+                          <span className="font-medium">{call.contact_name || call.contact_phone}</span>
+                          <Badge className={`call-type-badge ${call.call_type}`}>
+                            {call.call_type}
+                          </Badge>
+                        </div>
+                        <div className="call-date">{formatDateTime(call.created_at)}</div>
+                      </div>
+                      <div className="call-details">
+                        <span className="call-phone">{call.contact_phone}</span>
+                        <span className="call-duration">{formatDuration(call.duration_minutes)}</span>
+                        <Badge className={`outcome-badge ${call.outcome}`}>
+                          {call.outcome.replace('_', ' ')}
+                        </Badge>
+                      </div>
+                      {call.notes && (
+                        <div className="call-notes">{call.notes}</div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="activity" className="tab-content">
+          <Card>
+            <CardHeader>
+              <CardTitle>Recent Activity</CardTitle>
+              <p className="text-sm text-muted-foreground">Latest communications and interactions</p>
+            </CardHeader>
+            <CardContent>
+              <div className="activity-feed">
+                {/* Mix recent emails and calls, sorted by date */}
+                {[
+                  ...(commStats.recent_emails || []).map(e => ({...e, type: 'email'})),
+                  ...(commStats.recent_calls || []).map(c => ({...c, type: 'call'}))
+                ]
+                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                .slice(0, 10)
+                .map((activity, index) => (
+                  <div key={`${activity.type}-${activity.id}`} className="activity-item">
+                    <div className="activity-icon">
+                      {activity.type === 'email' ? 
+                        <Mail className="w-4 h-4" /> : 
+                        <Phone className="w-4 h-4" />
+                      }
+                    </div>
+                    <div className="activity-content">
+                      <p className="activity-title">
+                        {activity.type === 'email' ? 
+                          `Email: ${activity.subject}` :
+                          `Call: ${activity.contact_name || activity.contact_phone}`
+                        }
+                      </p>
+                      <p className="activity-subtitle">
+                        {formatDateTime(activity.created_at)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                
+                {(!commStats.recent_emails?.length && !commStats.recent_calls?.length) && (
+                  <div className="empty-state">
+                    <Activity className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">No Recent Activity</h3>
+                    <p className="text-muted-foreground">Start communicating to see activity here.</p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Email Compose Dialog */}
+      <Dialog open={showEmailCompose} onOpenChange={setShowEmailCompose}>
+        <DialogContent className="compose-dialog">
+          <DialogHeader>
+            <DialogTitle>Compose Email</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={sendEmail} className="email-form">
+            <div className="form-group">
+              <Label htmlFor="recipient_emails">To (comma-separated)</Label>
+              <Input
+                id="recipient_emails"
+                value={emailForm.recipient_emails}
+                onChange={(e) => setEmailForm({...emailForm, recipient_emails: e.target.value})}
+                placeholder="client@example.com, another@example.com"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <Label htmlFor="cc_emails">CC (optional)</Label>
+              <Input
+                id="cc_emails"
+                value={emailForm.cc_emails}
+                onChange={(e) => setEmailForm({...emailForm, cc_emails: e.target.value})}
+                placeholder="manager@example.com"
+              />
+            </div>
+            <div className="form-group">
+              <Label htmlFor="subject">Subject</Label>
+              <Input
+                id="subject"
+                value={emailForm.subject}
+                onChange={(e) => setEmailForm({...emailForm, subject: e.target.value})}
+                placeholder="Email subject"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <Label htmlFor="body">Message</Label>
+              <Textarea
+                id="body"
+                value={emailForm.body}
+                onChange={(e) => setEmailForm({...emailForm, body: e.target.value})}
+                placeholder="Your message here..."
+                rows={8}
+                required
+              />
+            </div>
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={() => setShowEmailCompose(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                <Mail className="w-4 h-4" />
+                Send Email
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Call Log Dialog */}
+      <Dialog open={showCallLog} onOpenChange={setShowCallLog}>
+        <DialogContent className="call-dialog">
+          <DialogHeader>
+            <DialogTitle>Log Call</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={logCall} className="call-form">
+            <div className="form-row">
+              <div className="form-group">
+                <Label htmlFor="contact_phone">Phone Number</Label>
+                <Input
+                  id="contact_phone"
+                  value={callForm.contact_phone}
+                  onChange={(e) => setCallForm({...callForm, contact_phone: e.target.value})}
+                  placeholder="+1 (555) 123-4567"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="contact_name">Contact Name</Label>
+                <Input
+                  id="contact_name"
+                  value={callForm.contact_name}
+                  onChange={(e) => setCallForm({...callForm, contact_name: e.target.value})}
+                  placeholder="John Smith"
+                />
+              </div>
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <Label htmlFor="call_type">Call Type</Label>
+                <Select value={callForm.call_type} onValueChange={(value) => setCallForm({...callForm, call_type: value})}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="outbound">Outbound</SelectItem>
+                    <SelectItem value="inbound">Inbound</SelectItem>
+                    <SelectItem value="missed">Missed</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="form-group">
+                <Label htmlFor="duration_minutes">Duration (minutes)</Label>
+                <Input
+                  id="duration_minutes"
+                  type="number"
+                  value={callForm.duration_minutes}
+                  onChange={(e) => setCallForm({...callForm, duration_minutes: e.target.value})}
+                  placeholder="15"
+                />
+              </div>
+            </div>
+            <div className="form-group">
+              <Label htmlFor="outcome">Outcome</Label>
+              <Select value={callForm.outcome} onValueChange={(value) => setCallForm({...callForm, outcome: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="no_answer">No Answer</SelectItem>
+                  <SelectItem value="busy">Busy</SelectItem>
+                  <SelectItem value="voicemail">Voicemail</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="form-group">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea
+                id="notes"
+                value={callForm.notes}
+                onChange={(e) => setCallForm({...callForm, notes: e.target.value})}
+                placeholder="Call notes and follow-up actions..."
+                rows={4}
+              />
+            </div>
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={() => setShowCallLog(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                <Phone className="w-4 h-4" />
+                Log Call
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
 // Commission Tracking Component
 const CommissionTrackingPage = () => {
   const [commissions, setCommissions] = useState([]);
