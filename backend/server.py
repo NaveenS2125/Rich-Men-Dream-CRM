@@ -426,37 +426,51 @@ async def delete_property(property_id: str, current_user: User = Depends(get_cur
         raise HTTPException(status_code=404, detail="Property not found")
     return {"message": "Property deleted successfully"}
 
-# Property matching
-@api_router.get("/properties/match/{lead_id}", response_model=List[Property])
-async def match_properties(lead_id: str, current_user: User = Depends(get_current_user)):
-    lead = await db.leads.find_one({"id": lead_id})
-    if not lead:
-        raise HTTPException(status_code=404, detail="Lead not found")
+# Property matching to leads
+@api_router.get("/properties/match-leads/{property_id}", response_model=List[Lead])
+async def match_leads_to_property(property_id: str, current_user: User = Depends(get_current_user)):
+    property = await db.properties.find_one({"id": property_id})
+    if not property:
+        raise HTTPException(status_code=404, detail="Property not found")
     
-    query = {"status": PropertyStatus.AVAILABLE}
+    # Build query to find matching leads
+    query = {"status": {"$nin": [LeadStatus.CLOSED_WON, LeadStatus.CLOSED_LOST]}}
     
-    # Match by budget
-    if lead.get("budget_min") or lead.get("budget_max"):
-        price_query = {}
-        if lead.get("budget_min"):
-            price_query["$gte"] = lead["budget_min"]
-        if lead.get("budget_max"):
-            price_query["$lte"] = lead["budget_max"]
-        query["price"] = price_query
+    # Match by budget range
+    budget_query = []
+    if property.get("price"):
+        # Find leads whose budget range includes the property price
+        budget_query.append({
+            "$or": [
+                {"budget_min": {"$lte": property["price"]}, "budget_max": {"$gte": property["price"]}},
+                {"budget_min": {"$lte": property["price"]}, "budget_max": None},
+                {"budget_min": None, "budget_max": {"$gte": property["price"]}},
+                {"budget_min": None, "budget_max": None}
+            ]
+        })
     
     # Match by property type
-    if lead.get("property_type"):
-        query["property_type"] = lead["property_type"]
+    if property.get("property_type"):
+        query["property_type"] = property["property_type"]
     
     # Match by location
-    if lead.get("preferred_location"):
-        query["$or"] = [
-            {"city": {"$regex": lead["preferred_location"], "$options": "i"}},
-            {"address": {"$regex": lead["preferred_location"], "$options": "i"}}
-        ]
+    if property.get("city") or property.get("state"):
+        location_conditions = []
+        if property.get("city"):
+            location_conditions.append({"preferred_location": {"$regex": property["city"], "$options": "i"}})
+        if property.get("state"):
+            location_conditions.append({"preferred_location": {"$regex": property["state"], "$options": "i"}})
+        if location_conditions:
+            query["$or"] = location_conditions
     
-    properties = await db.properties.find(query).limit(20).to_list(20)
-    return [Property(**prop) for prop in properties]
+    # Combine budget query if exists
+    if budget_query:
+        if "$and" not in query:
+            query["$and"] = []
+        query["$and"].extend(budget_query)
+    
+    leads = await db.leads.find(query).limit(10).to_list(10)
+    return [Lead(**lead) for lead in leads]
 
 # Viewing routes
 @api_router.post("/viewings", response_model=Viewing)
