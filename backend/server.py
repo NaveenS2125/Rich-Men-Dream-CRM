@@ -613,7 +613,139 @@ async def update_deal(deal_id: str, deal_update: DealUpdate, current_user: User 
     
     await db.deals.update_one({"id": deal_id}, {"$set": update_data})
     updated_deal = await db.deals.find_one({"id": deal_id})
+    
+    # Create or update commission record when deal is closed won
+    if update_data.get("stage") == DealStage.CLOSED_WON:
+        await create_commission_record_for_deal(updated_deal)
+    
     return Deal(**updated_deal)
+
+# Commission tracking endpoints
+async def create_commission_record_for_deal(deal_dict: dict):
+    """Helper function to create commission record when deal is closed"""
+    existing_record = await db.commission_records.find_one({"deal_id": deal_dict["id"]})
+    if not existing_record:
+        commission_record = CommissionRecord(
+            deal_id=deal_dict["id"],
+            agent_id=deal_dict["agent_id"],
+            amount=deal_dict.get("commission_amount", 0),
+            rate=deal_dict.get("commission_rate", 0.03),
+            deal_value=deal_dict["value"],
+            status="pending"
+        )
+        await db.commission_records.insert_one(commission_record.dict())
+
+@api_router.get("/commissions/agent/{agent_id}", response_model=List[CommissionRecord])
+async def get_agent_commissions(
+    agent_id: str,
+    status: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 100,
+    current_user: User = Depends(get_current_user)
+):
+    # Agents can only view their own commissions unless user is admin
+    if current_user.role != UserRole.ADMIN and current_user.id != agent_id:
+        raise HTTPException(status_code=403, detail="Not authorized to view these commissions")
+    
+    query = {"agent_id": agent_id}
+    if status:
+        query["status"] = status
+        
+    commissions = await db.commission_records.find(query).skip(skip).limit(limit).to_list(limit)
+    return [CommissionRecord(**comm) for comm in commissions]
+
+@api_router.get("/commissions/stats")
+async def get_commission_stats(current_user: User = Depends(get_current_user)):
+    # Build query based on user role
+    query = {}
+    if current_user.role == UserRole.AGENT:
+        query["agent_id"] = current_user.id
+    
+    # Get all commission records
+    all_commissions = await db.commission_records.find(query).to_list(None)
+    
+    # Calculate stats
+    total_pending = sum(c.get("amount", 0) for c in all_commissions if c.get("status") == "pending")
+    total_paid = sum(c.get("amount", 0) for c in all_commissions if c.get("status") == "paid")
+    total_commission = total_pending + total_paid
+    
+    # Get commission by agent
+    agent_stats = {}
+    for comm in all_commissions:
+        agent_id = comm.get("agent_id")
+        if agent_id not in agent_stats:
+            agent_stats[agent_id] = {"pending": 0, "paid": 0, "total": 0}
+        
+        amount = comm.get("amount", 0)
+        status = comm.get("status", "pending")
+        agent_stats[agent_id][status] += amount
+        agent_stats[agent_id]["total"] += amount
+    
+    # Get monthly commission data for charts
+    monthly_data = []
+    for i in range(12):
+        month_date = datetime.now(timezone.utc) - timedelta(days=30*i)
+        month_start = month_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        
+        monthly_commissions = await db.commission_records.find({
+            **query,
+            "created_at": {"$gte": month_start, "$lt": month_end}
+        }).to_list(None)
+        
+        monthly_total = sum(c.get("amount", 0) for c in monthly_commissions)
+        monthly_data.append({
+            "month": month_date.strftime("%b"),
+            "year": month_date.year,
+            "commission": monthly_total
+        })
+    
+    return {
+        "total_commission": total_commission,
+        "total_pending": total_pending,
+        "total_paid": total_paid,
+        "agent_stats": agent_stats,
+        "monthly_data": list(reversed(monthly_data))
+    }
+
+@api_router.put("/commissions/{commission_id}/pay")
+async def mark_commission_paid(
+    commission_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Only admins can mark commissions as paid")
+    
+    commission = await db.commission_records.find_one({"id": commission_id})
+    if not commission:
+        raise HTTPException(status_code=404, detail="Commission record not found")
+    
+    update_data = {
+        "status": "paid",
+        "paid_date": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc)
+    }
+    
+    await db.commission_records.update_one({"id": commission_id}, {"$set": update_data})
+    updated_commission = await db.commission_records.find_one({"id": commission_id})
+    return CommissionRecord(**updated_commission)
+
+@api_router.get("/commissions/settings/{agent_id}", response_model=AgentCommissionSettings)
+async def get_agent_commission_settings(
+    agent_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role != UserRole.ADMIN and current_user.id != agent_id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    settings = await db.agent_commission_settings.find_one({"agent_id": agent_id})
+    if not settings:
+        # Create default settings
+        default_settings = AgentCommissionSettings(agent_id=agent_id)
+        await db.agent_commission_settings.insert_one(default_settings.dict())
+        return default_settings
+    
+    return AgentCommissionSettings(**settings)
 
 # Dashboard stats with enhanced data
 @api_router.get("/dashboard/stats")
