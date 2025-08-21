@@ -277,6 +277,52 @@ class RichMenDreamCRMTester:
         else:
             return self.log_test("Dashboard Stats", False, f"- Status: {response.status_code if response else 'No response'}")
 
+    def test_create_viewing(self, viewing_data):
+        """Test creating a new viewing"""
+        success, response = self.make_request('POST', 'viewings', viewing_data, 200)
+        
+        if success and response:
+            try:
+                created_viewing = response.json()
+                if 'id' in created_viewing:
+                    return self.log_test(
+                        f"Create Viewing", 
+                        True, 
+                        f"- ID: {created_viewing['id']}"
+                    ), created_viewing
+                else:
+                    return self.log_test("Create Viewing", False, "- No ID in response"), None
+            except:
+                return self.log_test("Create Viewing", False, "- Invalid JSON response"), None
+        else:
+            return self.log_test("Create Viewing", False, f"- Status: {response.status_code if response else 'No response'}"), None
+
+    def test_get_viewings(self):
+        """Test getting all viewings"""
+        success, response = self.make_request('GET', 'viewings')
+        
+        if success and response:
+            try:
+                viewings = response.json()
+                return self.log_test("Get All Viewings", True, f"- Found {len(viewings)} viewings")
+            except:
+                return self.log_test("Get All Viewings", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Get All Viewings", False, f"- Status: {response.status_code if response else 'No response'}")
+
+    def test_update_viewing(self, viewing_id, update_data):
+        """Test updating a viewing"""
+        success, response = self.make_request('PUT', f'viewings/{viewing_id}', update_data)
+        
+        if success and response:
+            try:
+                updated_viewing = response.json()
+                return self.log_test("Update Viewing", True, f"- Status updated to: {updated_viewing.get('status', 'unknown')}")
+            except:
+                return self.log_test("Update Viewing", False, "- Invalid JSON response")
+        else:
+            return self.log_test("Update Viewing", False, f"- Status: {response.status_code if response else 'No response'}")
+
     def run_comprehensive_test(self):
         """Run all backend tests"""
         print("🚀 Starting Rich Men Dream CRM Backend Tests")
