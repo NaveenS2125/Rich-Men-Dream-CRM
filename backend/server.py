@@ -1100,10 +1100,11 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
     # Reverse to get chronological order
     monthly_data.reverse()
     
-    # Calculate activity metrics (mock data for now - will be real when we add communication features)
-    emails_sent = total_leads * 3  # Estimate 3 emails per lead
-    calls_made = total_leads * 2   # Estimate 2 calls per lead  
-    meetings_scheduled = len(closed_deals) * 2  # Estimate 2 meetings per closed deal
+    # Calculate real communication metrics
+    comm_query = {"agent_id": current_user.id}
+    emails_sent = await db.email_messages.count_documents({**comm_query, "is_sent": True})
+    calls_made = await db.call_logs.count_documents({**comm_query, "call_type": "outbound"})
+    meetings_scheduled = await db.viewings.count_documents({"agent_id": current_user.id})  # Use viewings as meetings
     
     return {
         "total_leads": total_leads,
