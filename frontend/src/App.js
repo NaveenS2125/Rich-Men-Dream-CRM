@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext, createContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import './App.css';
+
+// Charts
+import { LineChart, Line, AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 // Components
 import { Button } from './components/ui/button';
@@ -18,17 +21,54 @@ import { Avatar, AvatarImage, AvatarFallback } from './components/ui/avatar';
 import { Separator } from './components/ui/separator';
 import { useToast } from './hooks/use-toast';
 import { Toaster } from './components/ui/toaster';
+import { Switch } from './components/ui/switch';
 
 // Icons
 import { 
   Home, Users, Building, Calendar as CalendarIcon, TrendingUp, 
   BarChart3, Settings, LogOut, Plus, Search, Filter, Eye,
   Phone, Mail, MapPin, DollarSign, User, Edit, Trash2,
-  CheckCircle, Clock, Star, Target, PieChart
+  CheckCircle, Clock, Star, Target, PieChart, Bell,
+  Sun, Moon, Construction, Activity, Zap, AlertCircle,
+  FileText, UserPlus, Calendar as Cal, TrendingDown
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+
+// Theme Context
+const ThemeContext = createContext();
+
+const useTheme = () => {
+  const context = useContext(ThemeContext);
+  if (!context) {
+    throw new Error('useTheme must be used within a ThemeProvider');
+  }
+  return context;
+};
+
+const ThemeProvider = ({ children }) => {
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = localStorage.getItem('theme');
+    return savedTheme || 'light';
+  });
+
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light';
+    setTheme(newTheme);
+    localStorage.setItem('theme', newTheme);
+  };
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  return (
+    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+};
 
 // Auth context
 const AuthContext = React.createContext();
@@ -104,6 +144,7 @@ const LoginPage = () => {
   const { login } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const { theme, toggleTheme } = useTheme();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -126,23 +167,37 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="login-container">
+    <div className={`login-container ${theme}`}>
+      <div className="theme-toggle-login">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={toggleTheme}
+          className="theme-toggle-btn"
+        >
+          {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+        </Button>
+      </div>
+
       <div className="login-hero">
         <img 
-          src="https://images.unsplash.com/photo-1512917774080-9991f1c4c750?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njl8MHwxfHNlYXJjaHwxfHxsdXh1cnklMjByZWFsJTIwZXN0YXRlfGVufDB8fHx8MTc1NTc4MzExMHww&ixlib=rb-4.1.0&q=85" 
-          alt="Luxury Property" 
+          src="https://images.unsplash.com/photo-1602354949094-d4a7286c8f6b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxnZW9tZXRyaWMlMjBidWlsZGluZ3xlbnwwfHx8fDE3NTU4MDI4NDV8MA&ixlib=rb-4.1.0&q=85" 
+          alt="Modern Construction" 
           className="hero-image"
         />
         <div className="hero-overlay">
-          <h1 className="hero-title">Rich Men Dream</h1>
-          <p className="hero-subtitle">Premium Real Estate CRM</p>
+          <div className="logo-container">
+            <Construction className="logo-icon" />
+            <h1 className="hero-title">Rich Men Dream</h1>
+          </div>
+          <p className="hero-subtitle">Premium Construction & Real Estate CRM</p>
         </div>
       </div>
       
       <Card className="login-card">
         <CardHeader className="text-center">
-          <CardTitle className="text-3xl font-bold text-slate-800">Welcome Back</CardTitle>
-          <p className="text-slate-600 mt-2">Sign in to your account to continue</p>
+          <CardTitle className="text-3xl font-bold">Welcome Back</CardTitle>
+          <p className="text-muted-foreground mt-2">Sign in to your account to continue</p>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -174,7 +229,7 @@ const LoginPage = () => {
               {loading ? 'Signing In...' : 'Sign In'}
             </Button>
           </form>
-          <p className="text-center text-sm text-slate-600 mt-6">
+          <p className="text-center text-sm text-muted-foreground mt-6">
             Demo Account: admin@demo.com / password: demo123
           </p>
         </CardContent>
@@ -186,8 +241,11 @@ const LoginPage = () => {
 // Layout Component
 const Layout = ({ children }) => {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
+  const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: Home },
@@ -199,12 +257,26 @@ const Layout = ({ children }) => {
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
 
+  // Mock notifications for demo
+  useEffect(() => {
+    setNotifications([
+      { id: 1, title: 'New Lead Added', message: 'John Smith has been added to leads', time: '2 minutes ago', type: 'info' },
+      { id: 2, title: 'Viewing Scheduled', message: 'Property viewing scheduled for tomorrow', time: '1 hour ago', type: 'success' },
+      { id: 3, title: 'Deal Closed', message: 'Manhattan apartment deal closed - $750k', time: '3 hours ago', type: 'success' },
+    ]);
+  }, []);
+
   return (
-    <div className="dashboard-layout">
+    <div className={`dashboard-layout ${theme}`}>
       <nav className="sidebar">
         <div className="sidebar-header">
-          <h2 className="text-xl font-bold text-white">Rich Men Dream</h2>
-          <p className="text-sm text-slate-300">Premium CRM</p>
+          <div className="logo-container">
+            <Construction className="logo-icon" />
+            <div>
+              <h2 className="text-xl font-bold text-white">Rich Men Dream</h2>
+              <p className="text-sm text-slate-300">Construction CRM</p>
+            </div>
+          </div>
         </div>
         
         <div className="nav-items">
@@ -234,25 +306,78 @@ const Layout = ({ children }) => {
               <p className="text-xs text-slate-300">{user?.role}</p>
             </div>
           </div>
-          <Button onClick={logout} variant="ghost" size="sm" className="text-white hover:bg-slate-700">
-            <LogOut className="w-4 h-4" />
-          </Button>
+          <div className="footer-actions">
+            <Button onClick={toggleTheme} variant="ghost" size="sm" className="text-white hover:bg-slate-700">
+              {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </Button>
+            <Button onClick={logout} variant="ghost" size="sm" className="text-white hover:bg-slate-700">
+              <LogOut className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
       </nav>
       
       <main className="main-content">
+        <div className="top-bar">
+          <div className="breadcrumb">
+            <h1 className="page-title-small">
+              {navigation.find(item => item.href === location.pathname)?.name || 'Dashboard'}
+            </h1>
+          </div>
+          <div className="top-bar-actions">
+            <div className="notifications-dropdown">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowNotifications(!showNotifications)}
+                className="relative"
+              >
+                <Bell className="w-4 h-4" />
+                {notifications.length > 0 && (
+                  <span className="notification-badge">{notifications.length}</span>
+                )}
+              </Button>
+              {showNotifications && (
+                <div className="notifications-panel">
+                  <div className="notifications-header">
+                    <h3 className="font-semibold">Notifications</h3>
+                    <Button variant="ghost" size="sm" onClick={() => setShowNotifications(false)}>×</Button>
+                  </div>
+                  <div className="notifications-list">
+                    {notifications.map(notification => (
+                      <div key={notification.id} className="notification-item">
+                        <div className={`notification-icon ${notification.type}`}>
+                          <Bell className="w-4 h-4" />
+                        </div>
+                        <div className="notification-content">
+                          <h4 className="notification-title">{notification.title}</h4>
+                          <p className="notification-message">{notification.message}</p>
+                          <span className="notification-time">{notification.time}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
         {children}
       </main>
     </div>
   );
 };
 
-// Dashboard Component
+// Enhanced Dashboard Component
 const Dashboard = () => {
   const [stats, setStats] = useState({});
   const [recentLeads, setRecentLeads] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [salesData, setSalesData] = useState([]);
+  const [performanceData, setPerformanceData] = useState([]);
+  const [propertyTypeData, setPropertyTypeData] = useState([]);
   const { toast } = useToast();
+  const { theme } = useTheme();
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -261,8 +386,44 @@ const Dashboard = () => {
           axios.get(`${API}/dashboard/stats`),
           axios.get(`${API}/leads?limit=5`)
         ]);
+        
         setStats(statsResponse.data);
         setRecentLeads(leadsResponse.data);
+
+        // Generate mock chart data based on real stats
+        const generateSalesData = () => {
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+          return months.map((month, index) => ({
+            name: month,
+            sales: Math.floor(Math.random() * 100000) + 50000,
+            commissions: Math.floor(Math.random() * 10000) + 5000,
+            leads: Math.floor(Math.random() * 20) + 10,
+          }));
+        };
+
+        const generatePerformanceData = () => {
+          return [
+            { name: 'Leads Generated', value: statsResponse.data.total_leads || 0 },
+            { name: 'Active Deals', value: statsResponse.data.total_deals || 0 },
+            { name: 'Properties Listed', value: statsResponse.data.total_properties || 0 },
+            { name: 'Closed Deals', value: Math.floor((statsResponse.data.total_deals || 0) * 0.3) },
+          ];
+        };
+
+        const generatePropertyTypeData = () => {
+          return [
+            { name: 'Apartments', value: 35, fill: '#3b82f6' },
+            { name: 'Houses', value: 25, fill: '#10b981' },
+            { name: 'Condos', value: 20, fill: '#f59e0b' },
+            { name: 'Commercial', value: 15, fill: '#ef4444' },
+            { name: 'Townhouses', value: 5, fill: '#8b5cf6' },
+          ];
+        };
+
+        setSalesData(generateSalesData());
+        setPerformanceData(generatePerformanceData());
+        setPropertyTypeData(generatePropertyTypeData());
+
       } catch (error) {
         toast({
           title: "Error loading dashboard",
@@ -279,19 +440,32 @@ const Dashboard = () => {
   if (loading) return <div className="loading">Loading dashboard...</div>;
 
   const statCards = [
-    { title: 'Total Leads', value: stats.total_leads, icon: Users, color: 'blue' },
-    { title: 'Active Leads', value: stats.active_leads, icon: Target, color: 'green' },
-    { title: 'Properties', value: stats.total_properties, icon: Building, color: 'purple' },
-    { title: 'Total Commission', value: `$${stats.total_commission?.toLocaleString() || 0}`, icon: DollarSign, color: 'orange' },
+    { title: 'Total Leads', value: stats.total_leads || 0, icon: Users, color: 'blue', change: '+12%', trend: 'up' },
+    { title: 'Active Properties', value: stats.available_properties || 0, icon: Building, color: 'green', change: '+8%', trend: 'up' },
+    { title: 'Total Commission', value: `$${(stats.total_commission || 0).toLocaleString()}`, icon: DollarSign, color: 'orange', change: '+24%', trend: 'up' },
+    { title: 'Deals Closed', value: Math.floor((stats.total_deals || 0) * 0.3), icon: CheckCircle, color: 'purple', change: '+18%', trend: 'up' },
   ];
 
   return (
     <div className="dashboard">
       <div className="dashboard-header">
-        <h1 className="page-title">Dashboard</h1>
-        <p className="page-subtitle">Welcome back to your CRM overview</p>
+        <div>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="page-subtitle">Welcome back to your CRM overview</p>
+        </div>
+        <div className="dashboard-actions">
+          <Button variant="outline" className="gap-2">
+            <FileText className="w-4 h-4" />
+            Generate Report
+          </Button>
+          <Button className="gap-2">
+            <UserPlus className="w-4 h-4" />
+            Add New Lead
+          </Button>
+        </div>
       </div>
 
+      {/* Stats Cards */}
       <div className="stats-grid">
         {statCards.map((stat) => {
           const Icon = stat.icon;
@@ -300,8 +474,12 @@ const Dashboard = () => {
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-slate-600">{stat.title}</p>
-                    <p className="text-2xl font-bold text-slate-900">{stat.value || 0}</p>
+                    <p className="text-sm font-medium text-muted-foreground">{stat.title}</p>
+                    <p className="text-2xl font-bold">{stat.value}</p>
+                    <div className={`flex items-center gap-1 mt-2 text-sm ${stat.trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
+                      {stat.trend === 'up' ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                      <span>{stat.change}</span>
+                    </div>
                   </div>
                   <div className={`stat-icon ${stat.color}`}>
                     <Icon className="w-6 h-6" />
@@ -313,14 +491,123 @@ const Dashboard = () => {
         })}
       </div>
 
-      <div className="dashboard-grid">
+      {/* Charts Section */}
+      <div className="charts-grid">
+        <Card className="chart-card sales-chart">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="w-5 h-5" />
+              Sales Performance
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <AreaChart data={salesData}>
+                <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip 
+                  contentStyle={{ 
+                    backgroundColor: theme === 'dark' ? '#1e293b' : '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px'
+                  }}
+                />
+                <Legend />
+                <Area 
+                  type="monotone" 
+                  dataKey="sales" 
+                  stroke="#3b82f6" 
+                  fill="#3b82f6" 
+                  fillOpacity={0.6}
+                  name="Sales ($)"
+                />
+                <Area 
+                  type="monotone" 
+                  dataKey="commissions" 
+                  stroke="#10b981" 
+                  fill="#10b981" 
+                  fillOpacity={0.6}
+                  name="Commissions ($)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="chart-card performance-chart">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="w-5 h-5" />
+              Performance Metrics
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={performanceData}>
+                <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip 
+                  contentStyle={{ 
+                    backgroundColor: theme === 'dark' ? '#1e293b' : '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px'
+                  }}
+                />
+                <Bar dataKey="value" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="chart-card property-types">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <PieChart className="w-5 h-5" />
+              Property Types
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={propertyTypeData}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {propertyTypeData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Activity and Leads */}
+      <div className="dashboard-bottom">
         <Card className="recent-leads-card">
           <CardHeader>
-            <CardTitle>Recent Leads</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="w-5 h-5" />
+              Recent Leads
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {recentLeads.length === 0 ? (
-              <p className="text-slate-500 text-center py-8">No leads found. Add your first lead to get started!</p>
+              <div className="empty-state-small">
+                <Users className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+                <p className="text-muted-foreground text-center">No leads found</p>
+                <Button variant="outline" size="sm" className="mt-2">Add First Lead</Button>
+              </div>
             ) : (
               <div className="space-y-4">
                 {recentLeads.map((lead) => (
@@ -328,7 +615,7 @@ const Dashboard = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-medium">{lead.first_name} {lead.last_name}</p>
-                        <p className="text-sm text-slate-600">{lead.email}</p>
+                        <p className="text-sm text-muted-foreground">{lead.email}</p>
                       </div>
                       <Badge variant={
                         lead.status === 'new' ? 'default' :
@@ -345,21 +632,43 @@ const Dashboard = () => {
           </CardContent>
         </Card>
 
-        <Card className="property-showcase">
+        <Card className="recent-activity">
           <CardHeader>
-            <CardTitle>Featured Properties</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="w-5 h-5" />
+              Recent Activity
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="property-grid">
-              <div className="property-preview">
-                <img 
-                  src="https://images.unsplash.com/photo-1613490493576-7fde63acd811?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njl8MHwxfHNlYXJjaHwyfHxsdXh1cnklMjByZWFsJTIwZXN0YXRlfGVufDB8fHx8MTc1NTc4MzExMHww&ixlib=rb-4.1.0&q=85" 
-                  alt="Featured Property" 
-                  className="property-image"
-                />
-                <div className="property-info">
-                  <p className="font-medium">Modern Luxury Home</p>
-                  <p className="text-sm text-slate-600">Add properties to showcase</p>
+            <div className="activity-list">
+              <div className="activity-item">
+                <div className="activity-icon success">
+                  <CheckCircle className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-medium">Deal closed</p>
+                  <p className="text-sm text-muted-foreground">Manhattan apartment - $750,000</p>
+                  <span className="text-xs text-muted-foreground">2 hours ago</span>
+                </div>
+              </div>
+              <div className="activity-item">
+                <div className="activity-icon info">
+                  <Cal className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-medium">Viewing scheduled</p>
+                  <p className="text-sm text-muted-foreground">Brooklyn townhouse with John Smith</p>
+                  <span className="text-xs text-muted-foreground">4 hours ago</span>
+                </div>
+              </div>
+              <div className="activity-item">
+                <div className="activity-icon warning">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-medium">New lead added</p>
+                  <p className="text-sm text-muted-foreground">Jane Doe - Looking for condo</p>
+                  <span className="text-xs text-muted-foreground">6 hours ago</span>
                 </div>
               </div>
             </div>
@@ -370,94 +679,7 @@ const Dashboard = () => {
   );
 };
 
-// Main App Component
-const App = () => {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <div className="App">
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/" element={<Navigate to="/dashboard" />} />
-            <Route path="/dashboard" element={
-              <ProtectedRoute>
-                <Layout>
-                  <Dashboard />
-                </Layout>
-              </ProtectedRoute>
-            } />
-            {/* Placeholder routes for other pages */}
-            <Route path="/leads" element={
-              <ProtectedRoute>
-                <Layout>
-                  <LeadsPage />
-                </Layout>
-              </ProtectedRoute>
-            } />
-            <Route path="/properties" element={
-              <ProtectedRoute>
-                <Layout>
-                  <div className="page-placeholder">
-                    <Building className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-slate-600 mb-2">Property Management</h2>
-                    <p className="text-slate-500">Property management features coming next...</p>
-                  </div>
-                </Layout>
-              </ProtectedRoute>
-            } />
-            <Route path="/viewings" element={
-              <ProtectedRoute>
-                <Layout>
-                  <div className="page-placeholder">
-                    <CalendarIcon className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-slate-600 mb-2">Viewing Scheduler</h2>
-                    <p className="text-slate-500">Viewing scheduler features coming next...</p>
-                  </div>
-                </Layout>
-              </ProtectedRoute>
-            } />
-            <Route path="/pipeline" element={
-              <ProtectedRoute>
-                <Layout>
-                  <div className="page-placeholder">
-                    <TrendingUp className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-slate-600 mb-2">Sales Pipeline</h2>
-                    <p className="text-slate-500">Sales pipeline features coming next...</p>
-                  </div>
-                </Layout>
-              </ProtectedRoute>
-            } />
-            <Route path="/reports" element={
-              <ProtectedRoute>
-                <Layout>
-                  <div className="page-placeholder">
-                    <BarChart3 className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-slate-600 mb-2">Reports & Analytics</h2>
-                    <p className="text-slate-500">Reports and analytics features coming next...</p>
-                  </div>
-                </Layout>
-              </ProtectedRoute>
-            } />
-            <Route path="/settings" element={
-              <ProtectedRoute>
-                <Layout>
-                  <div className="page-placeholder">
-                    <Settings className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-slate-600 mb-2">Settings</h2>
-                    <p className="text-slate-500">Settings features coming next...</p>
-                  </div>
-                </Layout>
-              </ProtectedRoute>
-            } />
-          </Routes>
-          <Toaster />
-        </div>
-      </AuthProvider>
-    </BrowserRouter>
-  );
-};
-
-// Leads Management Component
+// Leads Management Component (keeping existing functionality)
 const LeadsPage = () => {
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -707,9 +929,7 @@ const LeadsPage = () => {
                 <CardContent className="p-6">
                   <div className="lead-header">
                     <div>
-                      <h3 className="text-lg font-semibold text-slate-800">
-                        {lead.first_name} {lead.last_name}
-                      </h3>
+                      <h3 className="text-lg font-semibold">{lead.first_name} {lead.last_name}</h3>
                       <div className="lead-contact">
                         {lead.email && (
                           <div className="contact-item">
@@ -779,12 +999,12 @@ const LeadsPage = () => {
 
                   {lead.notes && (
                     <div className="lead-notes">
-                      <p className="text-sm text-slate-600">{lead.notes}</p>
+                      <p className="text-sm text-muted-foreground">{lead.notes}</p>
                     </div>
                   )}
 
                   <div className="lead-footer">
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-muted-foreground">
                       Added {new Date(lead.created_at).toLocaleDateString()}
                     </span>
                   </div>
@@ -919,6 +1139,95 @@ const LeadsPage = () => {
         </DialogContent>
       </Dialog>
     </div>
+  );
+};
+
+// Main App Component
+const App = () => {
+  return (
+    <BrowserRouter>
+      <ThemeProvider>
+        <AuthProvider>
+          <div className="App">
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<Navigate to="/dashboard" />} />
+              <Route path="/dashboard" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <Dashboard />
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              <Route path="/leads" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <LeadsPage />
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              {/* Placeholder routes for other pages */}
+              <Route path="/properties" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <div className="page-placeholder">
+                      <Building className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                      <h2 className="text-2xl font-bold mb-2">Property Management</h2>
+                      <p className="text-muted-foreground">Property management features coming next...</p>
+                    </div>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              <Route path="/viewings" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <div className="page-placeholder">
+                      <CalendarIcon className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                      <h2 className="text-2xl font-bold mb-2">Viewing Scheduler</h2>
+                      <p className="text-muted-foreground">Viewing scheduler features coming next...</p>
+                    </div>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              <Route path="/pipeline" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <div className="page-placeholder">
+                      <TrendingUp className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                      <h2 className="text-2xl font-bold mb-2">Sales Pipeline</h2>
+                      <p className="text-muted-foreground">Sales pipeline features coming next...</p>
+                    </div>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              <Route path="/reports" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <div className="page-placeholder">
+                      <BarChart3 className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                      <h2 className="text-2xl font-bold mb-2">Reports & Analytics</h2>
+                      <p className="text-muted-foreground">Reports and analytics features coming next...</p>
+                    </div>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              <Route path="/settings" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <div className="page-placeholder">
+                      <Settings className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                      <h2 className="text-2xl font-bold mb-2">Settings</h2>
+                      <p className="text-muted-foreground">Settings features coming next...</p>
+                    </div>
+                  </Layout>
+                </ProtectedRoute>
+              } />
+            </Routes>
+            <Toaster />
+          </div>
+        </AuthProvider>
+      </ThemeProvider>
+    </BrowserRouter>
   );
 };
 
