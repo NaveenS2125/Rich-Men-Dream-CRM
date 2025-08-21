@@ -390,11 +390,7 @@ const App = () => {
             <Route path="/leads" element={
               <ProtectedRoute>
                 <Layout>
-                  <div className="page-placeholder">
-                    <Users className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-slate-600 mb-2">Leads Management</h2>
-                    <p className="text-slate-500">Lead management features coming next...</p>
-                  </div>
+                  <LeadsPage />
                 </Layout>
               </ProtectedRoute>
             } />
