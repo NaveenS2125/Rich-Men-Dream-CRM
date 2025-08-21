@@ -2014,4 +2014,583 @@ const PropertiesPage = () => {
   );
 };
 
+// Viewing Scheduler Component
+const ViewingsPage = () => {
+  const [viewings, setViewings] = useState([]);
+  const [properties, setProperties] = useState([]);
+  const [leads, setLeads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingViewing, setEditingViewing] = useState(null);
+  const [viewMode, setViewMode] = useState('calendar'); // 'calendar' or 'list'
+  const [statusFilter, setStatusFilter] = useState('all');
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [formData, setFormData] = useState({
+    lead_id: '',
+    property_id: '',
+    agent_id: '',
+    scheduled_date: '',
+    scheduled_time: '',
+    notes: ''
+  });
+
+  const viewingStatuses = [
+    { value: 'scheduled', label: 'Scheduled', color: 'bg-blue-100 text-blue-800' },
+    { value: 'completed', label: 'Completed', color: 'bg-green-100 text-green-800' },
+    { value: 'cancelled', label: 'Cancelled', color: 'bg-red-100 text-red-800' }
+  ];
+
+  const fetchViewings = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/viewings`);
+      setViewings(response.data);
+    } catch (error) {
+      toast({
+        title: "Error loading viewings",
+        description: "Failed to fetch viewings data",
+        variant: "destructive",
+      });
+    }
+    setLoading(false);
+  };
+
+  const fetchProperties = async () => {
+    try {
+      const response = await axios.get(`${API}/properties`);
+      setProperties(response.data.filter(p => p.status === 'available'));
+    } catch (error) {
+      console.error('Error fetching properties:', error);
+    }
+  };
+
+  const fetchLeads = async () => {
+    try {
+      const response = await axios.get(`${API}/leads`);
+      setLeads(response.data.filter(l => !['closed_won', 'closed_lost'].includes(l.status)));
+    } catch (error) {
+      console.error('Error fetching leads:', error);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const scheduledDateTime = new Date(`${formData.scheduled_date}T${formData.scheduled_time}`);
+      const viewingData = {
+        lead_id: formData.lead_id,
+        property_id: formData.property_id,
+        agent_id: formData.agent_id || user.id,
+        scheduled_date: scheduledDateTime.toISOString(),
+        notes: formData.notes
+      };
+
+      if (editingViewing) {
+        await axios.put(`${API}/viewings/${editingViewing.id}`, viewingData);
+        toast({
+          title: "Viewing updated",
+          description: "Viewing has been updated successfully",
+        });
+      } else {
+        await axios.post(`${API}/viewings`, viewingData);
+        toast({
+          title: "Viewing scheduled",
+          description: "Property viewing has been scheduled successfully",
+        });
+      }
+
+      resetForm();
+      fetchViewings();
+    } catch (error) {
+      toast({
+        title: editingViewing ? "Error updating viewing" : "Error scheduling viewing",
+        description: error.response?.data?.detail || "Something went wrong",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      lead_id: '',
+      property_id: '',
+      agent_id: '',
+      scheduled_date: '',
+      scheduled_time: '',
+      notes: ''
+    });
+    setShowAddForm(false);
+    setEditingViewing(null);
+  };
+
+  const handleEdit = (viewing) => {
+    setEditingViewing(viewing);
+    const scheduledDate = new Date(viewing.scheduled_date);
+    setFormData({
+      lead_id: viewing.lead_id || '',
+      property_id: viewing.property_id || '',
+      agent_id: viewing.agent_id || '',
+      scheduled_date: scheduledDate.toISOString().split('T')[0],
+      scheduled_time: scheduledDate.toTimeString().slice(0, 5),
+      notes: viewing.notes || ''
+    });
+    setShowAddForm(true);
+  };
+
+  const handleDelete = async (viewingId) => {
+    if (!window.confirm('Are you sure you want to cancel this viewing?')) return;
+    
+    try {
+      await axios.delete(`${API}/viewings/${viewingId}`);
+      toast({
+        title: "Viewing cancelled",
+        description: "Property viewing has been cancelled",
+      });
+      fetchViewings();
+    } catch (error) {
+      toast({
+        title: "Error cancelling viewing",
+        description: "Failed to cancel viewing",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStatusUpdate = async (viewingId, newStatus) => {
+    try {
+      await axios.put(`${API}/viewings/${viewingId}`, { status: newStatus });
+      toast({
+        title: "Status updated",
+        description: "Viewing status has been updated",
+      });
+      fetchViewings();
+    } catch (error) {
+      toast({
+        title: "Error updating status",
+        description: "Failed to update viewing status",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const getLeadName = (leadId) => {
+    const lead = leads.find(l => l.id === leadId);
+    return lead ? `${lead.first_name} ${lead.last_name}` : 'Unknown Lead';
+  };
+
+  const getPropertyTitle = (propertyId) => {
+    const property = properties.find(p => p.id === propertyId);
+    return property ? property.title : 'Unknown Property';
+  };
+
+  const getPropertyAddress = (propertyId) => {
+    const property = properties.find(p => p.id === propertyId);
+    return property ? `${property.address}, ${property.city}` : '';
+  };
+
+  useEffect(() => {
+    fetchViewings();
+    fetchProperties();
+    fetchLeads();
+  }, []);
+
+  // Calendar helpers
+  const getViewingsForDate = (date) => {
+    return viewings.filter(viewing => {
+      const viewingDate = new Date(viewing.scheduled_date);
+      return viewingDate.toDateString() === date.toDateString();
+    });
+  };
+
+  const filteredViewings = viewings.filter(viewing => {
+    const matchesStatus = statusFilter === 'all' || viewing.status === statusFilter;
+    return matchesStatus;
+  });
+
+  // Get upcoming viewings (next 7 days)
+  const upcomingViewings = viewings.filter(viewing => {
+    const viewingDate = new Date(viewing.scheduled_date);
+    const now = new Date();
+    const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    return viewingDate >= now && viewingDate <= nextWeek && viewing.status === 'scheduled';
+  }).sort((a, b) => new Date(a.scheduled_date) - new Date(b.scheduled_date));
+
+  if (loading) return <div className="loading">Loading viewings...</div>;
+
+  return (
+    <div className="viewings-page">
+      <div className="viewings-header">
+        <div>
+          <h1 className="page-title">Viewing Scheduler</h1>
+          <p className="page-subtitle">Schedule and manage property viewings</p>
+        </div>
+        <div className="viewings-actions">
+          <div className="view-toggle">
+            <Button 
+              variant={viewMode === 'calendar' ? "default" : "outline"}
+              size="sm"
+              onClick={() => setViewMode('calendar')}
+            >
+              <CalendarIcon className="w-4 h-4 mr-2" />
+              Calendar
+            </Button>
+            <Button 
+              variant={viewMode === 'list' ? "default" : "outline"}
+              size="sm"
+              onClick={() => setViewMode('list')}
+            >
+              <BarChart3 className="w-4 h-4 mr-2" />
+              List
+            </Button>
+          </div>
+          <Button 
+            onClick={() => {
+              resetForm();
+              setShowAddForm(true);
+            }}
+            className="schedule-viewing-btn"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Schedule Viewing
+          </Button>
+        </div>
+      </div>
+
+      {/* Filter Controls */}
+      <div className="viewings-filters">
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="status-filter">
+            <SelectValue placeholder="Filter by status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            {viewingStatuses.map(status => (
+              <SelectItem key={status.value} value={status.value}>
+                {status.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Calendar View */}
+      {viewMode === 'calendar' && (
+        <div className="calendar-container">
+          <div className="calendar-section">
+            <Card className="calendar-card">
+              <CardHeader>
+                <CardTitle>Select Date</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Calendar
+                  selected={selectedDate}
+                  onSelect={setSelectedDate}
+                  className="calendar-widget"
+                />
+              </CardContent>
+            </Card>
+
+            <Card className="upcoming-viewings-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Clock className="w-5 h-5" />
+                  Upcoming Viewings
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {upcomingViewings.length === 0 ? (
+                  <div className="empty-upcoming">
+                    <CalendarIcon className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-muted-foreground text-center">No upcoming viewings</p>
+                  </div>
+                ) : (
+                  <div className="upcoming-list">
+                    {upcomingViewings.map((viewing) => (
+                      <div key={viewing.id} className="upcoming-item">
+                        <div className="viewing-time">
+                          <CalIcon className="w-4 h-4" />
+                          <span>{new Date(viewing.scheduled_date).toLocaleDateString()}</span>
+                          <span>{new Date(viewing.scheduled_date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                        </div>
+                        <div className="viewing-details">
+                          <p className="font-medium">{getLeadName(viewing.lead_id)}</p>
+                          <p className="text-sm text-muted-foreground">{getPropertyTitle(viewing.property_id)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="day-schedule">
+            <Card className="day-schedule-card">
+              <CardHeader>
+                <CardTitle>
+                  Schedule for {selectedDate.toDateString()}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {getViewingsForDate(selectedDate).length === 0 ? (
+                  <div className="empty-day">
+                    <CalendarIcon className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-muted-foreground text-center">No viewings scheduled for this date</p>
+                    <Button onClick={() => setShowAddForm(true)} className="mt-4">
+                      Schedule First Viewing
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="day-viewings">
+                    {getViewingsForDate(selectedDate)
+                      .sort((a, b) => new Date(a.scheduled_date) - new Date(b.scheduled_date))
+                      .map((viewing) => {
+                        const statusOption = viewingStatuses.find(s => s.value === viewing.status) || viewingStatuses[0];
+                        return (
+                          <div key={viewing.id} className="viewing-time-slot">
+                            <div className="time-info">
+                              <div className="viewing-time-display">
+                                {new Date(viewing.scheduled_date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                              </div>
+                              <Badge className={statusOption.color}>
+                                {statusOption.label}
+                              </Badge>
+                            </div>
+                            <div className="viewing-details">
+                              <h4 className="font-semibold">{getLeadName(viewing.lead_id)}</h4>
+                              <p className="text-sm text-muted-foreground">{getPropertyTitle(viewing.property_id)}</p>
+                              <p className="text-xs text-muted-foreground">{getPropertyAddress(viewing.property_id)}</p>
+                              {viewing.notes && (
+                                <p className="text-sm viewing-notes">{viewing.notes}</p>
+                              )}
+                            </div>
+                            <div className="viewing-actions">
+                              <Select
+                                value={viewing.status}
+                                onValueChange={(value) => handleStatusUpdate(viewing.id, value)}
+                              >
+                                <SelectTrigger className="status-select-mini">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {viewingStatuses.map(status => (
+                                    <SelectItem key={status.value} value={status.value}>
+                                      {status.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <Button variant="outline" size="sm" onClick={() => handleEdit(viewing)}>
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={() => handleDelete(viewing.id)}>
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    }
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* List View */}
+      {viewMode === 'list' && (
+        <div className="viewings-list">
+          {filteredViewings.length === 0 ? (
+            <div className="empty-state">
+              <CalendarIcon className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-xl font-semibold mb-2">No viewings found</h3>
+              <p className="text-muted-foreground mb-4">
+                Start by scheduling your first property viewing
+              </p>
+              <Button onClick={() => setShowAddForm(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Schedule First Viewing
+              </Button>
+            </div>
+          ) : (
+            <div className="viewings-grid">
+              {filteredViewings.map((viewing) => {
+                const statusOption = viewingStatuses.find(s => s.value === viewing.status) || viewingStatuses[0];
+                const scheduledDate = new Date(viewing.scheduled_date);
+                return (
+                  <Card key={viewing.id} className="viewing-card">
+                    <CardContent className="p-6">
+                      <div className="viewing-card-header">
+                        <div className="viewing-date-time">
+                          <CalendarIcon className="w-5 h-5 text-primary" />
+                          <div>
+                            <p className="font-semibold">{scheduledDate.toLocaleDateString()}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {scheduledDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            </p>
+                          </div>
+                        </div>
+                        <Badge className={statusOption.color}>
+                          {statusOption.label}
+                        </Badge>
+                      </div>
+
+                      <div className="viewing-participants">
+                        <div className="participant">
+                          <User className="w-4 h-4" />
+                          <span className="font-medium">{getLeadName(viewing.lead_id)}</span>
+                        </div>
+                        <div className="participant">
+                          <Building2 className="w-4 h-4" />
+                          <div>
+                            <p className="font-medium">{getPropertyTitle(viewing.property_id)}</p>
+                            <p className="text-sm text-muted-foreground">{getPropertyAddress(viewing.property_id)}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {viewing.notes && (
+                        <div className="viewing-notes">
+                          <p className="text-sm text-muted-foreground">{viewing.notes}</p>
+                        </div>
+                      )}
+
+                      <div className="viewing-card-actions">
+                        <Select
+                          value={viewing.status}
+                          onValueChange={(value) => handleStatusUpdate(viewing.id, value)}
+                        >
+                          <SelectTrigger className="status-select-card">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {viewingStatuses.map(status => (
+                              <SelectItem key={status.value} value={status.value}>
+                                {status.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <div className="card-action-buttons">
+                          <Button variant="outline" size="sm" onClick={() => handleEdit(viewing)}>
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => handleDelete(viewing.id)}>
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Schedule Viewing Dialog */}
+      <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
+        <DialogContent className="viewing-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {editingViewing ? 'Edit Viewing' : 'Schedule New Viewing'}
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="viewing-form">
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="lead_id">Select Lead *</Label>
+                <Select 
+                  value={formData.lead_id} 
+                  onValueChange={(value) => setFormData({...formData, lead_id: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a lead" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {leads.map(lead => (
+                      <SelectItem key={lead.id} value={lead.id}>
+                        {lead.first_name} {lead.last_name} - {lead.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="form-group">
+                <Label htmlFor="property_id">Select Property *</Label>
+                <Select 
+                  value={formData.property_id} 
+                  onValueChange={(value) => setFormData({...formData, property_id: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a property" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {properties.map(property => (
+                      <SelectItem key={property.id} value={property.id}>
+                        {property.title} - {property.address}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="scheduled_date">Date *</Label>
+                <Input
+                  id="scheduled_date"
+                  type="date"
+                  value={formData.scheduled_date}
+                  onChange={(e) => setFormData({...formData, scheduled_date: e.target.value})}
+                  min={new Date().toISOString().split('T')[0]}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="scheduled_time">Time *</Label>
+                <Input
+                  id="scheduled_time"
+                  type="time"
+                  value={formData.scheduled_time}
+                  onChange={(e) => setFormData({...formData, scheduled_time: e.target.value})}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea
+                id="notes"
+                value={formData.notes}
+                onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                placeholder="Any special instructions or notes for the viewing..."
+                rows={3}
+              />
+            </div>
+
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                {editingViewing ? 'Update Viewing' : 'Schedule Viewing'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
 export default App;
