@@ -270,6 +270,7 @@ const Layout = ({ children }) => {
     { name: 'Viewings', href: '/viewings', icon: CalendarIcon },
     { name: 'Sales Pipeline', href: '/pipeline', icon: TrendingUp },
     { name: 'Commission', href: '/commission', icon: DollarSign },
+    { name: 'Communications', href: '/communications', icon: MessageSquare },
     { name: 'Reports', href: '/reports', icon: BarChart3 },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
