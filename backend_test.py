@@ -1166,6 +1166,9 @@ class RichMenDreamCRMTester:
                 self.token = admin_token
                 self.headers['Authorization'] = f'Bearer {admin_token}'
         
+        # Test Communication Features
+        self.run_communication_tests(created_lead_id)
+        
         # Final dashboard stats
         self.test_dashboard_stats()
         
