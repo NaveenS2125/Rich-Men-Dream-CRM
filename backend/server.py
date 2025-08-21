@@ -373,6 +373,88 @@ class CallLogCreate(BaseModel):
     outcome: str = "completed"
     scheduled_follow_up: Optional[datetime] = None
 
+# Document Management Models
+class DocumentCategory(str, Enum):
+    CONTRACT = "contract"
+    PROPERTY_PHOTOS = "property_photos"
+    FLOOR_PLANS = "floor_plans"
+    INSPECTION_REPORT = "inspection_report"
+    APPRAISAL = "appraisal"
+    LEGAL_DOCUMENTS = "legal_documents"
+    MARKETING_MATERIALS = "marketing_materials"
+    CLIENT_DOCUMENTS = "client_documents"
+    OTHER = "other"
+
+class Document(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    original_filename: str
+    file_path: str
+    file_size: int  # in bytes
+    mime_type: str
+    category: DocumentCategory = DocumentCategory.OTHER
+    description: Optional[str] = None
+    
+    # Associations
+    lead_id: Optional[str] = None
+    property_id: Optional[str] = None
+    deal_id: Optional[str] = None
+    
+    # Metadata
+    uploaded_by: str  # agent_id
+    is_public: bool = False  # Whether visible to clients
+    tags: List[str] = []
+    
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class DocumentCreate(BaseModel):
+    name: str
+    original_filename: str
+    file_size: int
+    mime_type: str
+    category: DocumentCategory = DocumentCategory.OTHER
+    description: Optional[str] = None
+    lead_id: Optional[str] = None
+    property_id: Optional[str] = None
+    deal_id: Optional[str] = None
+    is_public: bool = False
+    tags: List[str] = []
+
+class DocumentUpdate(BaseModel):
+    name: Optional[str] = None
+    category: Optional[DocumentCategory] = None
+    description: Optional[str] = None
+    lead_id: Optional[str] = None
+    property_id: Optional[str] = None
+    deal_id: Optional[str] = None
+    is_public: Optional[bool] = None
+    tags: Optional[List[str]] = None
+
+class DocumentFolder(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    description: Optional[str] = None
+    parent_folder_id: Optional[str] = None
+    
+    # Associations
+    lead_id: Optional[str] = None
+    property_id: Optional[str] = None
+    deal_id: Optional[str] = None
+    
+    created_by: str  # agent_id
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class DocumentShare(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    document_id: str
+    shared_with_email: str
+    access_level: str = "view"  # view, download, edit
+    expires_at: Optional[datetime] = None
+    created_by: str  # agent_id
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 # Auth routes
 @api_router.post("/auth/register", response_model=User)
 async def register(user_data: UserCreate):
