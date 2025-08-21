@@ -1374,6 +1374,264 @@ async def delete_document(document_id: str, current_user: User = Depends(get_cur
     await db.documents.delete_one({"id": document_id})
     return {"message": "Document deleted successfully"}
 
+# Agent Tracking & Performance Analytics Endpoints
+
+async def log_agent_activity(agent_id: str, activity_type: str, entity_type: str, entity_id: str, description: str, metadata: Dict[str, Any] = None):
+    """Helper function to log agent activities"""
+    activity = AgentActivity(
+        agent_id=agent_id,
+        activity_type=activity_type,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        description=description,
+        metadata=metadata or {}
+    )
+    await db.agent_activities.insert_one(activity.dict())
+
+@api_router.get("/agents/performance/{agent_id}")
+async def get_agent_performance(
+    agent_id: str,
+    period_days: int = 30,
+    current_user: User = Depends(get_current_user)
+):
+    """Get agent performance metrics for specified period"""
+    # Check permissions
+    if current_user.role != UserRole.ADMIN and current_user.id != agent_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    period_start = datetime.now(timezone.utc) - timedelta(days=period_days)
+    period_end = datetime.now(timezone.utc)
+    
+    # Calculate metrics
+    query = {"agent_id": agent_id}
+    date_query = {"created_at": {"$gte": period_start, "$lt": period_end}}
+    
+    # Lead metrics
+    leads_created = await db.leads.count_documents({
+        **query,
+        **date_query
+    })
+    
+    closed_won_deals = await db.deals.find({
+        **query,
+        "stage": DealStage.CLOSED_WON,
+        **date_query
+    }).to_list(None)
+    
+    leads_converted = len(closed_won_deals)
+    conversion_rate = (leads_converted / leads_created * 100) if leads_created > 0 else 0
+    
+    # Communication metrics
+    emails_sent = await db.email_messages.count_documents({
+        **query,
+        "is_sent": True,
+        **date_query
+    })
+    
+    calls_made = await db.call_logs.count_documents({
+        **query,
+        **date_query
+    })
+    
+    meetings_scheduled = await db.viewings.count_documents({
+        **query,
+        **date_query
+    })
+    
+    # Sales metrics
+    deals_closed = len(closed_won_deals)
+    deals_lost = await db.deals.count_documents({
+        **query,
+        "stage": DealStage.CLOSED_LOST,
+        **date_query
+    })
+    
+    total_sales_value = sum(deal.get("value", 0) for deal in closed_won_deals)
+    average_deal_value = total_sales_value / deals_closed if deals_closed > 0 else 0
+    
+    # Commission metrics
+    commissions = await db.commission_records.find({
+        **query,
+        **date_query
+    }).to_list(None)
+    
+    total_commission = sum(c.get("amount", 0) for c in commissions)
+    commission_pending = sum(c.get("amount", 0) for c in commissions if c.get("status") == "pending")
+    commission_paid = sum(c.get("amount", 0) for c in commissions if c.get("status") == "paid")
+    
+    # Activity metrics
+    properties_added = await db.properties.count_documents({
+        "agent_id": agent_id,
+        **date_query
+    })
+    
+    documents_uploaded = await db.documents.count_documents({
+        "uploaded_by": agent_id,
+        **date_query
+    })
+    
+    viewings_scheduled = meetings_scheduled
+    
+    # Calculate performance scores (0-100)
+    activity_score = min(100, (emails_sent + calls_made + properties_added) * 2)
+    conversion_score = min(100, conversion_rate * 2)
+    communication_score = min(100, (emails_sent * 2 + calls_made * 3) / 10)
+    overall_score = (activity_score + conversion_score + communication_score) / 3
+    
+    performance_metrics = AgentPerformanceMetrics(
+        agent_id=agent_id,
+        period_start=period_start,
+        period_end=period_end,
+        leads_created=leads_created,
+        leads_converted=leads_converted,
+        conversion_rate=round(conversion_rate, 2),
+        emails_sent=emails_sent,
+        calls_made=calls_made,
+        meetings_scheduled=meetings_scheduled,
+        deals_closed=deals_closed,
+        deals_lost=deals_lost,
+        total_sales_value=total_sales_value,
+        average_deal_value=round(average_deal_value, 2),
+        total_commission=total_commission,
+        commission_pending=commission_pending,
+        commission_paid=commission_paid,
+        properties_added=properties_added,
+        documents_uploaded=documents_uploaded,
+        viewings_scheduled=viewings_scheduled,
+        activity_score=round(activity_score, 2),
+        conversion_score=round(conversion_score, 2),
+        communication_score=round(communication_score, 2),
+        overall_score=round(overall_score, 2)
+    )
+    
+    return performance_metrics
+
+@api_router.get("/agents/activities/{agent_id}")
+async def get_agent_activities(
+    agent_id: str,
+    skip: int = 0,
+    limit: int = 50,
+    activity_type: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get agent activity log"""
+    # Check permissions
+    if current_user.role != UserRole.ADMIN and current_user.id != agent_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    query = {"agent_id": agent_id}
+    if activity_type:
+        query["activity_type"] = activity_type
+    
+    activities = await db.agent_activities.find(query).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    return [AgentActivity(**activity) for activity in activities]
+
+@api_router.get("/agents/ranking")
+async def get_agents_ranking(
+    period_days: int = 30,
+    current_user: User = Depends(get_current_user)
+):
+    """Get agent performance ranking"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    # Get all agents
+    agents = await db.users.find({"role": UserRole.AGENT.value}).to_list(None)
+    
+    rankings = []
+    for agent in agents:
+        # Get performance metrics for each agent
+        try:
+            response = await get_agent_performance(agent["id"], period_days, current_user)
+            rankings.append(AgentRanking(
+                agent_id=agent["id"],
+                agent_name=f"{agent['first_name']} {agent['last_name']}",
+                rank=0,  # Will be set after sorting
+                score=response.overall_score,
+                metrics={
+                    "leads_created": response.leads_created,
+                    "deals_closed": response.deals_closed,
+                    "total_sales_value": response.total_sales_value,
+                    "conversion_rate": response.conversion_rate,
+                    "total_commission": response.total_commission
+                }
+            ))
+        except Exception as e:
+            logger.error(f"Error calculating performance for agent {agent['id']}: {e}")
+            continue
+    
+    # Sort by overall score and assign ranks
+    rankings.sort(key=lambda x: x.score, reverse=True)
+    for i, ranking in enumerate(rankings):
+        ranking.rank = i + 1
+    
+    return rankings
+
+@api_router.get("/agents/goals/{agent_id}")
+async def get_agent_goals(
+    agent_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Get agent goals"""
+    # Check permissions
+    if current_user.role != UserRole.ADMIN and current_user.id != agent_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    goals = await db.agent_goals.find({"agent_id": agent_id}).to_list(None)
+    return [AgentGoal(**goal) for goal in goals]
+
+@api_router.post("/agents/goals", response_model=AgentGoal)
+async def create_agent_goal(
+    goal_data: dict,
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new agent goal"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    goal = AgentGoal(**goal_data)
+    await db.agent_goals.insert_one(goal.dict())
+    return goal
+
+@api_router.get("/agents/analytics/overview")
+async def get_analytics_overview(current_user: User = Depends(get_current_user)):
+    """Get overall analytics overview"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    # Total agents
+    total_agents = await db.users.count_documents({"role": UserRole.AGENT.value})
+    
+    # Recent activities (last 24 hours)
+    yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+    recent_activities = await db.agent_activities.count_documents({
+        "created_at": {"$gte": yesterday}
+    })
+    
+    # Top performing agent this month
+    rankings = await get_agents_ranking(30, current_user)
+    top_agent = rankings[0] if rankings else None
+    
+    # Team performance metrics
+    team_metrics = {
+        "total_leads": await db.leads.count_documents({}),
+        "total_deals": await db.deals.count_documents({}),
+        "total_properties": await db.properties.count_documents({}),
+        "total_revenue": 0  # Calculate from closed deals
+    }
+    
+    # Calculate total revenue
+    closed_deals = await db.deals.find({"stage": DealStage.CLOSED_WON}).to_list(None)
+    team_metrics["total_revenue"] = sum(deal.get("value", 0) for deal in closed_deals)
+    
+    return {
+        "total_agents": total_agents,
+        "recent_activities": recent_activities,
+        "top_agent": top_agent,
+        "team_metrics": team_metrics,
+        "period": "Last 30 days"
+    }
+
 # Dashboard stats with enhanced data
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
