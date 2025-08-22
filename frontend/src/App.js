@@ -2855,39 +2855,50 @@ const AgentTrackingPage = () => {
           <p className="page-subtitle">Monitor agent performance and team analytics</p>
         </div>
         
-        <div className="header-filters">
-          <div className="filter-group">
-            <Label>Period</Label>
-            <Select value={selectedPeriod.toString()} onValueChange={(value) => setSelectedPeriod(parseInt(value))}>
-              <SelectTrigger className="period-select">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="7">Last 7 days</SelectItem>
-                <SelectItem value="30">Last 30 days</SelectItem>
-                <SelectItem value="90">Last 90 days</SelectItem>
-                <SelectItem value="365">Last year</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          
+        <div className="header-section">
           {user.role === 'admin' && (
+            <div className="header-actions">
+              <Button onClick={() => setShowAddAgent(true)} className="action-btn primary">
+                <Plus className="w-4 h-4" />
+                Add Agent
+              </Button>
+            </div>
+          )}
+          
+          <div className="header-filters">
             <div className="filter-group">
-              <Label>Select Agent</Label>
-              <Select value={selectedAgent} onValueChange={setSelectedAgent}>
-                <SelectTrigger className="agent-select">
-                  <SelectValue placeholder="Choose agent..." />
+              <Label>Period</Label>
+              <Select value={selectedPeriod.toString()} onValueChange={(value) => setSelectedPeriod(parseInt(value))}>
+                <SelectTrigger className="period-select">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {agentRankings.map((agent) => (
-                    <SelectItem key={agent.agent_id} value={agent.agent_id}>
-                      {agent.agent_name}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="7">Last 7 days</SelectItem>
+                  <SelectItem value="30">Last 30 days</SelectItem>
+                  <SelectItem value="90">Last 90 days</SelectItem>
+                  <SelectItem value="365">Last year</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          )}
+            
+            {user.role === 'admin' && (
+              <div className="filter-group">
+                <Label>Select Agent</Label>
+                <Select value={selectedAgent} onValueChange={setSelectedAgent}>
+                  <SelectTrigger className="agent-select">
+                    <SelectValue placeholder="Choose agent..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {agentRankings.map((agent) => (
+                      <SelectItem key={agent.agent_id} value={agent.agent_id}>
+                        {agent.agent_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
