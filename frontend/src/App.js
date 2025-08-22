@@ -4129,6 +4129,75 @@ const CommissionTrackingPage = () => {
     }
   };
 
+  const addCommission = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('token');
+      const commissionData = {
+        ...commissionForm,
+        amount: parseFloat(commissionForm.amount),
+        rate: parseFloat(commissionForm.rate),
+        deal_value: parseFloat(commissionForm.deal_value)
+      };
+
+      if (editingCommission) {
+        await axios.put(`${API}/commissions/${editingCommission.id}`, commissionData, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        toast({ title: "Success", description: "Commission updated successfully" });
+      } else {
+        await axios.post(`${API}/commissions`, commissionData, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        toast({ title: "Success", description: "Commission added successfully" });
+      }
+
+      setShowAddCommission(false);
+      setEditingCommission(null);
+      setCommissionForm({
+        agent_id: '',
+        deal_id: '',
+        amount: '',
+        rate: '',
+        deal_value: '',
+        status: 'pending'
+      });
+      fetchCommissions();
+      fetchCommissionStats();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to save commission" });
+    }
+  };
+
+  const deleteCommission = async (commissionId) => {
+    if (!window.confirm('Are you sure you want to delete this commission record?')) return;
+
+    try {
+      const token = localStorage.getItem('token');
+      await axios.delete(`${API}/commissions/${commissionId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast({ title: "Success", description: "Commission deleted successfully" });
+      fetchCommissions();
+      fetchCommissionStats();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to delete commission" });
+    }
+  };
+
+  const editCommission = (commission) => {
+    setEditingCommission(commission);
+    setCommissionForm({
+      agent_id: commission.agent_id,
+      deal_id: commission.deal_id,
+      amount: commission.amount.toString(),
+      rate: commission.rate.toString(),
+      deal_value: commission.deal_value.toString(),
+      status: commission.status
+    });
+    setShowAddCommission(true);
+  };
+
   useEffect(() => {
     Promise.all([fetchCommissions(), fetchCommissionStats()]).finally(() => setLoading(false));
   }, [selectedAgent, statusFilter]);
