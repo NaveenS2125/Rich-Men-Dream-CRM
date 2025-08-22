@@ -507,7 +507,7 @@ const Dashboard = () => {
             <Activity className="w-4 h-4" />
             Refresh Data
           </Button>
-          <Button className="gap-2">
+          <Button className="gap-2" onClick={() => navigate('/leads')}>
             <UserPlus className="w-4 h-4" />
             Add New Lead
           </Button>
