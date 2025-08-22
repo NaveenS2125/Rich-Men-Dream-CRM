@@ -2632,8 +2632,18 @@ const AgentTrackingPage = () => {
   const [selectedAgent, setSelectedAgent] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState(30);
   const [loading, setLoading] = useState(true);
+  const [showAddAgent, setShowAddAgent] = useState(false);
+  const [editingAgent, setEditingAgent] = useState(null);
   const { toast } = useToast();
   const { user } = useAuth();
+
+  const [agentForm, setAgentForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    password: '',
+    role: 'agent'
+  });
 
   const fetchAgentPerformance = async (agentId = null) => {
     try {
