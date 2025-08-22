@@ -4216,6 +4216,12 @@ const CommissionTrackingPage = () => {
           <h1 className="page-title">Commission Tracking</h1>
           <p className="page-subtitle">Track and manage agent commissions</p>
         </div>
+        <div className="header-actions">
+          <Button onClick={() => setShowAddCommission(true)} className="action-btn primary">
+            <Plus className="w-4 h-4" />
+            Add Commission
+          </Button>
+        </div>
       </div>
 
       {/* Commission Stats Overview */}
