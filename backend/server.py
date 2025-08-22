@@ -969,6 +969,61 @@ async def get_agent_commission_settings(
     
     return AgentCommissionSettings(**settings)
 
+@api_router.post("/commissions", response_model=CommissionRecord)
+async def create_commission(
+    commission_data: dict,
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new commission record"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Only admins can create commissions")
+    
+    commission = CommissionRecord(
+        **commission_data,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    await db.commission_records.insert_one(commission.dict())
+    return commission
+
+@api_router.put("/commissions/{commission_id}", response_model=CommissionRecord)
+async def update_commission(
+    commission_id: str,
+    commission_data: dict,
+    current_user: User = Depends(get_current_user)
+):
+    """Update a commission record"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Only admins can update commissions")
+    
+    commission = await db.commission_records.find_one({"id": commission_id})
+    if not commission:
+        raise HTTPException(status_code=404, detail="Commission record not found")
+    
+    update_data = {k: v for k, v in commission_data.items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    await db.commission_records.update_one({"id": commission_id}, {"$set": update_data})
+    updated_commission = await db.commission_records.find_one({"id": commission_id})
+    return CommissionRecord(**updated_commission)
+
+@api_router.delete("/commissions/{commission_id}")
+async def delete_commission(
+    commission_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a commission record"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Only admins can delete commissions")
+    
+    commission = await db.commission_records.find_one({"id": commission_id})
+    if not commission:
+        raise HTTPException(status_code=404, detail="Commission record not found")
+    
+    await db.commission_records.delete_one({"id": commission_id})
+    return {"message": "Commission record deleted successfully"}
+
 # Email Communication Endpoints
 @api_router.post("/emails", response_model=EmailMessage)
 async def send_email(email_data: EmailCreate, current_user: User = Depends(get_current_user)):
