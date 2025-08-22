@@ -4406,6 +4406,14 @@ const CommissionTrackingPage = () => {
                   
                   {user.role === 'admin' && (
                     <div className="commission-actions">
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => editCommission(commission)}
+                        className="edit-btn"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </Button>
                       {commission.status === 'pending' && (
                         <Button 
                           size="sm" 
@@ -4415,6 +4423,14 @@ const CommissionTrackingPage = () => {
                           Mark Paid
                         </Button>
                       )}
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => deleteCommission(commission.id)}
+                        className="delete-btn text-red-500 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
                     </div>
                   )}
                 </div>
