@@ -2747,6 +2747,78 @@ const AgentTrackingPage = () => {
     currency: 'USD'
   }).format(amount || 0);
 
+  const addAgent = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('token');
+      
+      if (editingAgent) {
+        // Update existing agent
+        await axios.put(`${API}/users/${editingAgent.id}`, agentForm, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        toast({ title: "Success", description: "Agent updated successfully" });
+      } else {
+        // Create new agent
+        await axios.post(`${API}/auth/register`, agentForm, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        toast({ title: "Success", description: "Agent added successfully" });
+      }
+
+      setShowAddAgent(false);
+      setEditingAgent(null);
+      setAgentForm({
+        first_name: '',
+        last_name: '',
+        email: '',
+        password: '',
+        role: 'agent'
+      });
+      
+      // Refresh data
+      fetchAgentRankings();
+      fetchAnalyticsOverview();
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to save agent" });
+    }
+  };
+
+  const deleteAgent = async (agentId, agentName) => {
+    if (!window.confirm(`Are you sure you want to delete agent ${agentName}?`)) return;
+
+    try {
+      const token = localStorage.getItem('token');
+      await axios.delete(`${API}/users/${agentId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast({ title: "Success", description: "Agent deleted successfully" });
+      
+      // Refresh data
+      fetchAgentRankings();
+      fetchAnalyticsOverview();
+      
+      // Clear selected agent if it was deleted
+      if (selectedAgent === agentId) {
+        setSelectedAgent('');
+      }
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to delete agent" });
+    }
+  };
+
+  const editAgent = (agent) => {
+    setEditingAgent(agent);
+    setAgentForm({
+      first_name: agent.agent_name.split(' ')[0],
+      last_name: agent.agent_name.split(' ')[1] || '',
+      email: '', // This would need to be fetched from the full agent data
+      password: '',
+      role: 'agent'
+    });
+    setShowAddAgent(true);
+  };
+
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString();
   };
