@@ -4075,8 +4075,19 @@ const CommissionTrackingPage = () => {
   const [loading, setLoading] = useState(true);
   const [selectedAgent, setSelectedAgent] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [showAddCommission, setShowAddCommission] = useState(false);
+  const [editingCommission, setEditingCommission] = useState(null);
   const { toast } = useToast();
   const { user } = useAuth();
+
+  const [commissionForm, setCommissionForm] = useState({
+    agent_id: '',
+    deal_id: '',
+    amount: '',
+    rate: '',
+    deal_value: '',
+    status: 'pending'
+  });
 
   const fetchCommissionStats = async () => {
     try {
