@@ -3496,11 +3496,16 @@ body {
   align-items: start;
 }
 
+.form-grid.two-column {
+  grid-template-columns: 1fr 1fr;
+}
+
 .form-group {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   position: relative;
+  z-index: 1;
 }
 
 .form-group label {
@@ -3528,6 +3533,29 @@ body {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 2px var(--primary/20);
+}
+
+/* Specific fixes for dialog forms */
+.deal-dialog .form-grid,
+.viewing-dialog .form-grid,
+.commission-dialog .form-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.deal-dialog .form-group,
+.viewing-dialog .form-group,
+.commission-dialog .form-group {
+  position: relative;
+  z-index: auto;
+}
+
+/* Ensure dropdown content appears above dialog backdrop */
+.deal-dialog [data-radix-select-content],
+.viewing-dialog [data-radix-select-content],
+.commission-dialog [data-radix-select-content] {
+  z-index: 10002 !important; /* Higher than dialog */
 }
 
 /* Fix dropdown content positioning */
