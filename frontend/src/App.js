@@ -395,6 +395,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
   const { theme } = useTheme();
+  const navigate = useNavigate();
 
   const fetchDashboardData = async () => {
     try {
