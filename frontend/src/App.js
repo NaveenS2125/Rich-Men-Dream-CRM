@@ -4439,6 +4439,100 @@ const CommissionTrackingPage = () => {
           </div>
         </CardContent>
       </Card>
+
+      {/* Add/Edit Commission Dialog */}
+      <Dialog open={showAddCommission} onOpenChange={setShowAddCommission}>
+        <DialogContent className="commission-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {editingCommission ? 'Edit Commission' : 'Add New Commission'}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={addCommission} className="commission-form">
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="agent_id">Agent ID</Label>
+                <Input
+                  id="agent_id"
+                  value={commissionForm.agent_id}
+                  onChange={(e) => setCommissionForm({...commissionForm, agent_id: e.target.value})}
+                  placeholder="Agent ID"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="deal_id">Deal ID</Label>
+                <Input
+                  id="deal_id"
+                  value={commissionForm.deal_id}
+                  onChange={(e) => setCommissionForm({...commissionForm, deal_id: e.target.value})}
+                  placeholder="Deal ID"
+                  required
+                />
+              </div>
+            </div>
+            <div className="form-grid">
+              <div className="form-group">
+                <Label htmlFor="deal_value">Deal Value</Label>
+                <Input
+                  id="deal_value"
+                  type="number"
+                  step="0.01"
+                  value={commissionForm.deal_value}
+                  onChange={(e) => setCommissionForm({...commissionForm, deal_value: e.target.value})}
+                  placeholder="1000000"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <Label htmlFor="rate">Commission Rate (%)</Label>
+                <Input
+                  id="rate"
+                  type="number"
+                  step="0.001"
+                  value={commissionForm.rate}
+                  onChange={(e) => setCommissionForm({...commissionForm, rate: e.target.value})}
+                  placeholder="0.03"
+                  required
+                />
+              </div>
+            </div>
+            <div className="form-group">
+              <Label htmlFor="amount">Commission Amount</Label>
+              <Input
+                id="amount"
+                type="number"
+                step="0.01"
+                value={commissionForm.amount}
+                onChange={(e) => setCommissionForm({...commissionForm, amount: e.target.value})}
+                placeholder="30000"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <Label htmlFor="status">Status</Label>
+              <Select value={commissionForm.status} onValueChange={(value) => setCommissionForm({...commissionForm, status: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={() => setShowAddCommission(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                {editingCommission ? 'Update Commission' : 'Add Commission'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
